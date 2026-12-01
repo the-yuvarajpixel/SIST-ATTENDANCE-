@@ -16,7 +16,7 @@ import type {
 } from '../core/types';
 
 export interface LoginInput {
-  registerNumber: string;
+  registerNumber?: string;
   name?: string;
   mode: DataSourceMode;
   erpRole?: ErpUserRole;

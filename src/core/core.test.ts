@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ERP_CONSOLE_COPY_SNIPPET,
+  buildErpDirectSyncSnippet,
   extractErpAccessToken,
+  extractErpSyncTokenFromHash,
   formatExtractedTokenSummary,
 } from './erpTokenHelper';
 import {
@@ -972,6 +974,27 @@ test('extractErpAccessToken extracts tokens from raw JWT, quoted strings, header
   assert.equal(extractErpAccessToken('null').token, null);
   assert.equal(extractErpAccessToken('undefined').token, null);
   assert.equal(extractErpAccessToken('short').token, null);
+
+  // 7. Direct URL-fragment sync snippet & hash extraction
+  const snippet = buildErpDirectSyncSnippet('https://sist-attendance.example.com', '/attendance');
+  assert.match(snippet, /https:\/\/sist-attendance\.example\.com\/attendance#erp-sync=/);
+  assert.match(snippet, /localStorage\.getItem\('Access-Token'\)/);
+
+  // Rejects unsafe origins and protocol-relative paths
+  const blockedScheme = buildErpDirectSyncSnippet('javascript:alert(1)', '//evil.com');
+  assert.doesNotMatch(blockedScheme, /javascript:/i);
+  assert.doesNotMatch(blockedScheme, /evil\.com/i);
+
+  // Extracts JWT cleanly from #erp-sync= and #access_token= fragments
+  const fromHash = extractErpSyncTokenFromHash(`#erp-sync=${encodeURIComponent(jwt)}`);
+  assert.equal(fromHash.token, jwt);
+  assert.equal(fromHash.registerNumber, '42110482');
+  assert.equal(fromHash.studentName, 'Kavya Nair');
+
+  const fromAccessHash = extractErpSyncTokenFromHash(`#access_token=${encodeURIComponent(jwt)}`);
+  assert.equal(fromAccessHash.token, jwt);
+  assert.equal(extractErpSyncTokenFromHash('#other=123').token, null);
+  assert.equal(extractErpSyncTokenFromHash('').token, null);
 });
 
 test('sistmateContent enforces 8-slide structure, under-200-word summary, sample-data labeling, and 80% skip-line math', () => {

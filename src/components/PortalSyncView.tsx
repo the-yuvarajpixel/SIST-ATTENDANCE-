@@ -17,7 +17,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
-  ERP_CONSOLE_COPY_SNIPPET,
+  buildErpDirectSyncSnippet,
   extractErpAccessToken,
   formatExtractedTokenSummary,
 } from '../core/erpTokenHelper';
@@ -150,11 +150,28 @@ export function PortalSyncView({
 
   useEffect(() => {
     if (!awaitingErpReturn) return;
+    let handled = false;
     const handleReturn = () => {
-      if (document.visibilityState === 'hidden') return;
+      if (handled || document.visibilityState === 'hidden') return;
+      handled = true;
       setAwaitingErpReturn(false);
       setShowReturnBanner(true);
       setShowOptionalErpToken(true);
+
+      // Silently detect an ERP Access-Token on the clipboard upon returning from erp.sathyabama.ac.in
+      if (navigator.clipboard?.readText) {
+        navigator.clipboard
+          .readText()
+          .then((clipText) => {
+            const extracted = extractErpAccessToken(clipText);
+            if (extracted.token) {
+              void runDirectErpTokenAutoSync(clipText);
+            }
+          })
+          .catch(() => {
+            // Browser requires explicit click gesture — return banner stays visible
+          });
+      }
     };
     window.addEventListener('focus', handleReturn);
     document.addEventListener('visibilitychange', handleReturn);
@@ -175,27 +192,29 @@ export function PortalSyncView({
 
   async function copyTokenSnippet() {
     setClipboardNotice(null);
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://localhost:3000';
+    const directSyncCommand = buildErpDirectSyncSnippet(origin, '/attendance');
     try {
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(ERP_CONSOLE_COPY_SNIPPET);
+        await navigator.clipboard.writeText(directSyncCommand);
         setCopiedSnippet(true);
         setClipboardNotice(
-          'Copied 1-line command. On erp.sathyabama.ac.in, press F12 → Console → paste & Enter, then return here and click Paste & Auto-Sync.'
+          'Copied 1-click Direct Sync script. Sign in on erp.sathyabama.ac.in, press F12 → Console → paste & Enter — it redirects straight back to SIST-attendance and syncs automatically.'
         );
-        window.setTimeout(() => setCopiedSnippet(false), 3000);
+        window.setTimeout(() => setCopiedSnippet(false), 3500);
         return;
       }
     } catch {
       // Fallback text below
     }
-    setClipboardNotice(`Run in erp.sathyabama.ac.in Console (F12): ${ERP_CONSOLE_COPY_SNIPPET}`);
+    setClipboardNotice(`Run in erp.sathyabama.ac.in Console (F12): ${directSyncCommand}`);
   }
 
   async function runDirectErpTokenAutoSync(rawText: string) {
     const extracted = extractErpAccessToken(rawText);
     if (!extracted.token) {
       setClipboardNotice(
-        'No valid ERP Access-Token detected. Sign in on erp.sathyabama.ac.in, run the 1-line command in Console, and try again.'
+        'No valid ERP Access-Token detected. Sign in on erp.sathyabama.ac.in, run the Direct Sync script in Console or copy Access-Token, and try again.'
       );
       return;
     }
@@ -216,25 +235,19 @@ export function PortalSyncView({
     });
 
     const resolvedReg =
-      (extracted.registerNumber && isValidPortalId(extracted.registerNumber, erpRole) && !registerNumber.trim()
-        ? extracted.registerNumber
-        : registerNumber.trim()) ||
       (extracted.registerNumber && isValidPortalId(extracted.registerNumber, erpRole)
         ? extracted.registerNumber
-        : user.registerNumber);
+        : user.mode === 'live'
+          ? registerNumber.trim() || user.registerNumber
+          : '');
 
-    if (extracted.registerNumber && !registerNumber.trim() && isValidPortalId(extracted.registerNumber, erpRole)) {
+    if (extracted.registerNumber && isValidPortalId(extracted.registerNumber, erpRole)) {
       setRegisterNumber(extracted.registerNumber);
     }
 
-    if (!isValidPortalId(resolvedReg, erpRole)) {
-      setClipboardNotice(
-        `${formatExtractedTokenSummary(extracted)} — enter a valid ${roleMeta.idLabel} above and click Login Through ERP & Sync All.`
-      );
-      return;
-    }
-
-    setClipboardNotice(`${formatExtractedTokenSummary(extracted)} — verifying & syncing all ERP modules now...`);
+    setClipboardNotice(
+      `${formatExtractedTokenSummary(extracted)} — verifying & auto-syncing all SIST attendance modules now...`
+    );
     setConnecting(true);
     try {
       const trimmedLmsToken = cleanPastedToken(lmsToken);

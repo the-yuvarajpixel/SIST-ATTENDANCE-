@@ -272,6 +272,60 @@ export function formatExtractedTokenSummary(result: ExtractedErpToken): string {
             ? 'ERP JWT'
             : 'ERP token';
   return result.registerNumber
-    ? `Extracted ${sourceLabel} (Reg. No. ${result.registerNumber})`
-    : `Extracted ${sourceLabel}`;
+    ? `ERP Access-Token detected (${sourceLabel}, Reg. No. ${result.registerNumber})`
+    : `ERP Access-Token detected (${sourceLabel})`;
 }
+
+/**
+ * Builds a safe, 1-line browser Console snippet for erp.sathyabama.ac.in that reads
+ * localStorage.getItem('Access-Token') and redirects straight back to this SIST-attendance
+ * app with the token passed solely in the URL fragment (#erp-sync=...), so the token is
+ * never sent in HTTP query strings, server logs, or Referer headers.
+ */
+export function buildErpDirectSyncSnippet(appOrigin: string, targetPath = '/attendance'): string {
+  let safeTargetUrl = 'https://localhost:3000/attendance';
+  try {
+    const parsedOrigin = new URL(appOrigin);
+    const isAllowedScheme =
+      parsedOrigin.protocol === 'https:' ||
+      (parsedOrigin.protocol === 'http:' &&
+        (parsedOrigin.hostname === 'localhost' || parsedOrigin.hostname === '127.0.0.1'));
+    if (isAllowedScheme) {
+      const normalizedPath =
+        /^\/[A-Za-z0-9/_-]*$/.test(targetPath) && !targetPath.startsWith('//')
+          ? targetPath
+          : '/attendance';
+      safeTargetUrl = `${parsedOrigin.origin}${normalizedPath}`;
+    }
+  } catch {
+    // Keep safe fallback URL
+  }
+  const serializedUrl = JSON.stringify(`${safeTargetUrl}#erp-sync=`);
+  return `(()=>{const t=localStorage.getItem('Access-Token');if(!t){console.warn('Sign in on erp.sathyabama.ac.in first.');return;}location.href=${serializedUrl}+encodeURIComponent(t);})();`;
+}
+
+/**
+ * Extracts an ERP Access-Token passed via URL fragment (#erp-sync=<token> or #access_token=<token>).
+ * Callers must immediately clear window.location.hash after reading so the token never lingers
+ * in browser history or the address bar.
+ */
+export function extractErpSyncTokenFromHash(hash: string): ExtractedErpToken {
+  if (typeof hash !== 'string') {
+    return { token: null, format: 'none' };
+  }
+  const trimmed = hash.trim().replace(/^#/, '');
+  if (!trimmed) {
+    return { token: null, format: 'none' };
+  }
+  const params = new URLSearchParams(trimmed);
+  const rawToken =
+    params.get('erp-sync') ??
+    params.get('erp_token') ??
+    params.get('access_token') ??
+    params.get('Access-Token');
+  if (!rawToken) {
+    return { token: null, format: 'none' };
+  }
+  return extractErpAccessToken(rawToken);
+}
+

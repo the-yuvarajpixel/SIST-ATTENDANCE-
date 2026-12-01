@@ -31,6 +31,11 @@ import {
   writeStoredAttendanceSnapshots,
   type DailyAttendanceSnapshot,
 } from './core/attendanceSnapshots';
+import {
+  extractErpAccessToken,
+  extractErpSyncTokenFromHash,
+  formatExtractedTokenSummary,
+} from './core/erpTokenHelper';
 import type {
   AttendanceSubject,
   DeadlineItem,
@@ -210,6 +215,10 @@ export default function App() {
   const [syncingPortals, setSyncingPortals] = useState(false);
   const [lastSyncReport, setLastSyncReport] = useState<PortalSyncReport | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [erpAutoSyncStatus, setErpAutoSyncStatus] = useState<{
+    tone: 'info' | 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   const [attendanceTarget, setAttendanceTarget] = useState<number>(getInitialTarget);
   const [attendanceEndDate, setAttendanceEndDate] = useState<string>(() => getTodayLocalDateKey());
@@ -709,6 +718,84 @@ export default function App() {
     [autoSyncMinutes, loadAllSections, user]
   );
 
+  const userRef = useRef(user);
+  userRef.current = user;
+  const erpHashSyncInFlightRef = useRef(false);
+
+  const handleDirectErpTokenSync = useCallback(
+    async (rawTokenInput: string): Promise<{ ok: boolean; message: string }> => {
+      const extracted = extractErpAccessToken(rawTokenInput);
+      if (!extracted.token) {
+        const message =
+          'No valid ERP Access-Token detected. Sign in on erp.sathyabama.ac.in and try again.';
+        setErpAutoSyncStatus({ tone: 'error', message });
+        return { ok: false, message };
+      }
+
+      setErpAutoSyncStatus({
+        tone: 'info',
+        message: `${formatExtractedTokenSummary(extracted)} — verifying with erp.sathyabama.ac.in and syncing SIST attendance automatically...`,
+      });
+
+      try {
+        const currentUser = userRef.current;
+        const res = currentUser
+          ? await api.connectPortals({
+              registerNumber:
+                currentUser.mode === 'live'
+                  ? currentUser.registerNumber
+                  : extracted.registerNumber || undefined,
+              erpRole: currentUser.erpRole ?? 'student',
+              erpToken: extracted.token,
+            })
+          : await api.login({
+              registerNumber: extracted.registerNumber || '',
+              name: extracted.studentName || undefined,
+              mode: 'live',
+              erpRole: 'student',
+              erpToken: extracted.token,
+            });
+
+        setActiveSection('attendance');
+        await handlePortalsConnected(res.user);
+        const successMsg = `ERP Access-Token verified for ${res.user.name} (${res.user.registerNumber}) — live SIST attendance synced automatically.`;
+        setErpAutoSyncStatus({ tone: 'success', message: successMsg });
+        return { ok: true, message: successMsg };
+      } catch (err) {
+        const errMsg =
+          err instanceof Error
+            ? err.message
+            : 'Unable to verify ERP Access-Token with erp.sathyabama.ac.in.';
+        setErpAutoSyncStatus({ tone: 'error', message: errMsg });
+        return { ok: false, message: errMsg };
+      }
+    },
+    [handlePortalsConnected]
+  );
+
+  // Automatic direct handoff from erp.sathyabama.ac.in via URL fragment (#erp-sync=<token>).
+  // Clears the fragment immediately so the ERP token never lingers in the address bar or browser history.
+  useEffect(() => {
+    if (sessionLoading || typeof window === 'undefined') return;
+
+    const consumeHashToken = () => {
+      if (erpHashSyncInFlightRef.current) return;
+      const extracted = extractErpSyncTokenFromHash(window.location.hash);
+      if (!extracted.token) return;
+
+      // Strip sensitive fragment from URL immediately before network calls
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+      erpHashSyncInFlightRef.current = true;
+      void handleDirectErpTokenSync(extracted.token).finally(() => {
+        erpHashSyncInFlightRef.current = false;
+      });
+    };
+
+    consumeHashToken();
+    window.addEventListener('hashchange', consumeHashToken);
+    return () => window.removeEventListener('hashchange', consumeHashToken);
+  }, [sessionLoading, handleDirectErpTokenSync]);
+
   const anyLoading =
     profile.loading ||
     attendance.loading ||
@@ -857,6 +944,28 @@ export default function App() {
 
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-24 lg:pb-8">
           <div className="mx-auto max-w-6xl space-y-6">
+            {erpAutoSyncStatus ? (
+              <div
+                role={erpAutoSyncStatus.tone === 'error' ? 'alert' : 'status'}
+                className={`rounded-xl border px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-3 ${
+                  erpAutoSyncStatus.tone === 'success'
+                    ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/35 text-emerald-900 dark:text-emerald-200'
+                    : erpAutoSyncStatus.tone === 'error'
+                      ? 'border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/35 text-rose-900 dark:text-rose-200'
+                      : 'border-blue-200 dark:border-blue-900/60 bg-blue-50 dark:bg-blue-950/35 text-blue-900 dark:text-blue-200'
+                }`}
+              >
+                <p className="leading-relaxed flex-1 min-w-0 font-medium">{erpAutoSyncStatus.message}</p>
+                <button
+                  type="button"
+                  onClick={() => setErpAutoSyncStatus(null)}
+                  className="underline cursor-pointer shrink-0"
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
+
             {authNotice ? (
               <div
                 role="status"
@@ -917,6 +1026,7 @@ export default function App() {
                   onChangeTarget={setAttendanceTarget}
                   onNavigate={setActiveSection}
                   onRetry={() => void loadSection('attendance', true)}
+                  onDirectErpTokenSync={handleDirectErpTokenSync}
                 />
               ) : null}
 

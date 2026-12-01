@@ -4,6 +4,7 @@ import express from 'express';
 import { getTodayLocalDateKey, normalizeAttendanceEndDate } from './src/core/attendance';
 import { TwoTierCache } from './src/core/cache';
 import { mergeCaeMarks } from './src/core/caeUpload';
+import { extractErpAccessToken } from './src/core/erpTokenHelper';
 import { LiveUpstreamError } from './src/core/liveParsers';
 import {
   SchemaValidationError,
@@ -330,7 +331,7 @@ export function createApp() {
     }
 
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const registerNumber = typeof body.registerNumber === 'string' ? body.registerNumber.trim() : '';
+    const rawRegisterNumber = typeof body.registerNumber === 'string' ? body.registerNumber.trim() : '';
     const displayName = typeof body.name === 'string' ? body.name.trim() : '';
     if (displayName.length > 100) {
       res.status(400).json({ error: 'Display name must be at most 100 characters.' });
@@ -339,6 +340,15 @@ export function createApp() {
     const mode: DataSourceMode = body.mode === 'live' ? 'live' : 'mock';
     const erpRole: ErpUserRole = parseErpRole(body.erpRole);
     let erpToken = normalizePastedToken(body.erpToken);
+    const extractedErpHint = erpToken ? extractErpAccessToken(erpToken) : null;
+    if (extractedErpHint?.token) {
+      erpToken = extractedErpHint.token;
+    }
+    let registerNumber =
+      rawRegisterNumber ||
+      (extractedErpHint?.registerNumber && isValidPortalId(extractedErpHint.registerNumber, erpRole)
+        ? extractedErpHint.registerNumber
+        : '');
     const erpUsername = typeof body.erpUsername === 'string' ? body.erpUsername.trim() : '';
     const erpPassword = typeof body.erpPassword === 'string' ? body.erpPassword : '';
     const usingErpCreds = Boolean(erpUsername || erpPassword);
@@ -349,14 +359,15 @@ export function createApp() {
     const usingMoodleCreds = Boolean(lmsUsername || lmsPassword);
 
     const fieldErrors: Record<string, string> = {};
-    if (!registerNumber) {
+    const allowServerResolvedReg = mode === 'live' && Boolean(erpToken);
+    if (!registerNumber && !allowServerResolvedReg) {
       fieldErrors.registerNumber =
         erpRole === 'staff'
           ? 'Enter your Sathyabama official email or staff number.'
           : erpRole === 'new-admission'
             ? 'Enter your application or register number.'
             : 'Enter your Sathyabama register number (e.g. 42110482).';
-    } else if (!isValidPortalId(registerNumber, erpRole)) {
+    } else if (registerNumber && !isValidPortalId(registerNumber, erpRole)) {
       fieldErrors.registerNumber =
         erpRole === 'staff'
           ? 'Enter a valid official email (e.g. name@sathyabama.ac.in) or 4–20 character staff ID.'
@@ -453,17 +464,29 @@ export function createApp() {
         if (erpToken && !erpExchangedFromLogin) {
           const erpProfile = await verifyErpToken(
             erpToken,
-            registerNumber.toUpperCase(),
-            displayName || verifiedMoodleInfo?.fullname,
+            (registerNumber || 'STUDENT').toUpperCase(),
+            displayName || extractedErpHint?.studentName || verifiedMoodleInfo?.fullname,
             Boolean(lmsToken)
           );
           verifiedErpName = erpProfile.name;
           verifiedErpStudentId = erpProfile.erpStudentId;
+          if (
+            !registerNumber &&
+            erpProfile.registerNumber &&
+            isValidPortalId(erpProfile.registerNumber, erpRole)
+          ) {
+            registerNumber = erpProfile.registerNumber;
+          } else if (!registerNumber && verifiedErpStudentId && isValidPortalId(verifiedErpStudentId, erpRole)) {
+            registerNumber = verifiedErpStudentId;
+          } else if (!registerNumber) {
+            registerNumber = 'ERPUSER';
+          }
         }
 
         const resolvedName = (
           displayName ||
           verifiedErpName ||
+          extractedErpHint?.studentName ||
           verifiedMoodleInfo?.fullname ||
           registerNumber.toUpperCase()
         ).slice(0, 100);
@@ -643,15 +666,28 @@ export function createApp() {
       const finalLmsToken = incomingLmsToken || existingLiveLms;
       const finalErpToken = incomingErpToken || existingLiveErp;
 
+      let resolvedRegisterNumber = nextRegisterNumber;
       if (incomingErpToken && !erpExchangedFromLogin) {
+        const erpHint = extractErpAccessToken(incomingErpToken);
+        if (erpHint.token) {
+          incomingErpToken = erpHint.token;
+        }
         const erpProfile = await verifyErpToken(
           incomingErpToken,
           nextRegisterNumber,
-          verifiedMoodleInfo?.fullname || (session.mode === 'live' ? session.name : undefined),
+          erpHint.studentName || verifiedMoodleInfo?.fullname || (session.mode === 'live' ? session.name : undefined),
           Boolean(finalLmsToken)
         );
         verifiedErpName = erpProfile.name;
         verifiedErpStudentId = erpProfile.erpStudentId;
+        const explicitRegProvided = typeof body.registerNumber === 'string' && body.registerNumber.trim().length > 0;
+        if (!explicitRegProvided && session.mode === 'mock') {
+          if (erpProfile.registerNumber && isValidPortalId(erpProfile.registerNumber, erpRole)) {
+            resolvedRegisterNumber = erpProfile.registerNumber.toUpperCase();
+          } else if (erpHint.registerNumber && isValidPortalId(erpHint.registerNumber, erpRole)) {
+            resolvedRegisterNumber = erpHint.registerNumber.toUpperCase();
+          }
+        }
       }
 
       const oldUserHash = TwoTierCache.hashUserKey(
@@ -662,11 +698,11 @@ export function createApp() {
       const resolvedName = (
         verifiedErpName ||
         verifiedMoodleInfo?.fullname ||
-        (session.mode === 'live' ? session.name : nextRegisterNumber)
+        (session.mode === 'live' ? session.name : resolvedRegisterNumber)
       ).slice(0, 100);
 
       const stored = writeSessionCookie(req, res, {
-        registerNumber: nextRegisterNumber,
+        registerNumber: resolvedRegisterNumber,
         name: resolvedName,
         mode: 'live',
         erpRole,

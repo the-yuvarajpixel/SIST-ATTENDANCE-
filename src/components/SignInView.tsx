@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { ArrowLeft, BookOpen, Check, CheckCircle2, ChevronDown, ClipboardPaste, Copy, ExternalLink, Info, Lock, Moon, Presentation, Sun, Zap } from 'lucide-react';
 import {
-  ERP_CONSOLE_COPY_SNIPPET,
+  buildErpDirectSyncSnippet,
   extractErpAccessToken,
   formatExtractedTokenSummary,
 } from '../core/erpTokenHelper';
@@ -155,12 +155,29 @@ export function SignInView({
 
   useEffect(() => {
     if (!awaitingErpReturn) return;
+    let handled = false;
     const handleReturn = () => {
-      if (document.visibilityState === 'hidden') return;
+      if (handled || document.visibilityState === 'hidden') return;
+      handled = true;
       setAwaitingErpReturn(false);
       setShowReturnBanner(true);
       setShowOptionalErpToken(true);
       setMode('live');
+
+      // Silently detect an ERP Access-Token on the clipboard upon returning from erp.sathyabama.ac.in
+      if (navigator.clipboard?.readText) {
+        navigator.clipboard
+          .readText()
+          .then((clipText) => {
+            const extracted = extractErpAccessToken(clipText);
+            if (extracted.token) {
+              void runDirectErpTokenAutoSync(clipText);
+            }
+          })
+          .catch(() => {
+            // Browser requires explicit click gesture — return banner stays visible for 1-click paste
+          });
+      }
     };
     window.addEventListener('focus', handleReturn);
     document.addEventListener('visibilitychange', handleReturn);
@@ -183,27 +200,29 @@ export function SignInView({
 
   async function copyTokenSnippet() {
     setClipboardNotice(null);
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://localhost:3000';
+    const directSyncCommand = buildErpDirectSyncSnippet(origin, '/attendance');
     try {
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(ERP_CONSOLE_COPY_SNIPPET);
+        await navigator.clipboard.writeText(directSyncCommand);
         setCopiedSnippet(true);
         setClipboardNotice(
-          `Copied 1-line command. On ${erpHost}, press F12 → Console → paste & press Enter, then return here and click Paste & Auto-Sync.`
+          `Copied 1-click Direct Sync script. Sign in on ${erpHost}, press F12 → Console → paste & Enter — it redirects straight back to SIST-attendance and syncs automatically.`
         );
-        window.setTimeout(() => setCopiedSnippet(false), 3000);
+        window.setTimeout(() => setCopiedSnippet(false), 3500);
         return;
       }
     } catch {
       // Fallback notice below
     }
-    setClipboardNotice(`Run in ${erpHost} Console (F12): ${ERP_CONSOLE_COPY_SNIPPET}`);
+    setClipboardNotice(`Run in ${erpHost} Console (F12): ${directSyncCommand}`);
   }
 
   async function runDirectErpTokenAutoSync(rawText: string) {
     const extracted = extractErpAccessToken(rawText);
     if (!extracted.token) {
       setClipboardNotice(
-        `No valid ERP Access-Token found. Sign in on ${erpHost}, run the 1-line command in Console, and try again.`
+        `No valid ERP Access-Token found. Sign in on ${erpHost}, run the Direct Sync script in Console or copy Access-Token, and try again.`
       );
       return;
     }
@@ -232,21 +251,16 @@ export function SignInView({
       setRegisterNumber(extracted.registerNumber);
     }
 
-    if (!resolvedReg || !isValidPortalId(resolvedReg, erpRole)) {
-      setClipboardNotice(
-        `${formatExtractedTokenSummary(extracted)} — enter your ${roleMeta.idLabel} above and click Login & Sync Portal.`
-      );
-      return;
-    }
-
-    setClipboardNotice(`${formatExtractedTokenSummary(extracted)} — verifying & syncing all ERP data now...`);
+    setClipboardNotice(
+      `${formatExtractedTokenSummary(extracted)} — signing in & syncing SIST attendance automatically...`
+    );
     setSubmitting(true);
     try {
       const trimmedLmsToken = cleanPastedToken(lmsToken);
       const wantsLmsAuto = liveAuthMethod === 'auto-login' && Boolean(lmsPassword);
       const wantsLmsToken = liveAuthMethod === 'direct-website' && trimmedLmsToken.length >= 8;
       const res = await api.login({
-        registerNumber: resolvedReg,
+        registerNumber: resolvedReg || undefined,
         name: name.trim() || extracted.studentName || undefined,
         mode: 'live',
         erpRole,
