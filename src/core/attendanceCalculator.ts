@@ -16,7 +16,7 @@ export interface AttendanceCalculationResult {
   canSkip: number;
   mustAttend: number;
   band: AttendanceColorBand;
-  statusLabel: 'Safe' | 'Borderline' | 'Shortage' | 'No Classes';
+  statusLabel: 'Safe' | 'Borderline' | 'Shortage' | 'No data';
   guidanceText: string;
 }
 
@@ -55,7 +55,7 @@ function sanitizeTargetPercent(targetPercent: number): number {
 }
 
 /**
- * Formats an attendance percentage strictly to two decimal places (e.g. "87.50%").
+ * Formats an attendance percentage strictly to two decimal places (e.g. "85.71%").
  */
 export function formatAttendancePercent2dp(percentage: number): string {
   if (!Number.isFinite(percentage)) return '0.00%';
@@ -66,16 +66,17 @@ export function formatAttendancePercent2dp(percentage: number): string {
 /**
  * Exact integer-arithmetic attendance engine with zero floating-point drift at boundaries.
  *
- * For the standard 80% minimum threshold:
- * - Attendance Percentage = (attended / total) * 100
- * - Absent Classes = total - attended
- * - Meets 80% iff 5 * attended >= 4 * total
- * - If >= 80%: canSkip = Math.floor((5 * attended - 4 * total) / 4)
- * - If < 80%:  mustAttend = 4 * total - 5 * attended
- * - Color bands:
- *   - Green: strictly above 83%  (100 * attended > 83 * total)
- *   - Amber: 80% to 83% inclusive (5 * attended >= 4 * total && 100 * attended <= 83 * total)
- *   - Red:   below 80%           (5 * attended < 4 * total)
+ * For the standard 80% minimum threshold (A = attended hours, T = total marked hours):
+ * - Attendance Percentage = (A / T) * 100
+ * - Absent Hours = T - A
+ * - Meets 80% iff 5 * A >= 4 * T (exact unrounded check)
+ * - If >= 80%: canSkip = Math.max(0, Math.floor((5 * A - 4 * T) / 4))
+ * - If < 80%:  mustAttend = Math.max(0, 4 * T - 5 * A)
+ * - Color bands (evaluated strictly on exact unrounded ratios):
+ *   - Emerald Green: Attendance > 83%          (100 * A > 83 * T)
+ *   - Amber Yellow:  Attendance >= 80% & <=83% (5 * A >= 4 * T && 100 * A <= 83 * T)
+ *   - Rose Red:      Attendance < 80%          (5 * A < 4 * T)
+ *   - Neutral Gray:  No classes conducted      (T === 0)
  */
 export function calculateAttendance(
   attendedInput: number,
@@ -93,44 +94,43 @@ export function calculateAttendance(
       absent: 0,
       hasClasses: false,
       percentage: 0,
-      formattedPercentage: '0.00%',
+      formattedPercentage: 'No data',
       targetPercent: safeTarget,
       canSkip: 0,
       mustAttend: 0,
       band: 'neutral',
-      statusLabel: 'No Classes',
-      guidanceText: 'No classes conducted yet',
+      statusLabel: 'No data',
+      guidanceText: 'No classes conducted yet.',
     };
   }
 
   const absent = total - attended;
   const rawPercentage = (attended / total) * 100;
-  const percentage = Math.round(rawPercentage * 100) / 100;
-  const formattedPercentage = rawPercentage.toFixed(2) + '%';
+  const formattedPercentage = `${rawPercentage.toFixed(2)}%`;
 
   let meetsTarget: boolean;
   let canSkip = 0;
   let mustAttend = 0;
 
   if (safeTarget === 80) {
-    // Exact integer formulas requested for 80% threshold:
-    // canSkip = floor((5 * attended - 4 * total) / 4)
-    // mustAttend = 4 * total - 5 * attended
+    // Exact integer formulas for 80% threshold:
+    // canSkip = Math.max(0, Math.floor((5 * A - 4 * T) / 4))
+    // mustAttend = Math.max(0, 4 * T - 5 * A)
     meetsTarget = 5 * attended >= 4 * total;
     if (meetsTarget) {
-      canSkip = Math.floor((5 * attended - 4 * total) / 4);
+      canSkip = Math.max(0, Math.floor((5 * attended - 4 * total) / 4));
     } else {
-      mustAttend = 4 * total - 5 * attended;
+      mustAttend = Math.max(0, 4 * total - 5 * attended);
     }
   } else {
     meetsTarget = 100 * attended >= safeTarget * total;
     if (meetsTarget) {
-      canSkip = Math.floor((100 * attended - safeTarget * total) / safeTarget);
+      canSkip = Math.max(0, Math.floor((100 * attended - safeTarget * total) / safeTarget));
     } else {
       const numerator = safeTarget * total - 100 * attended;
       const denominator = 100 - safeTarget;
       // Exact integer ceil(numerator / denominator)
-      mustAttend = Math.floor((numerator + denominator - 1) / denominator);
+      mustAttend = Math.max(0, Math.floor((numerator + denominator - 1) / denominator));
     }
   }
 
@@ -138,6 +138,7 @@ export function calculateAttendance(
   let band: AttendanceColorBand;
   let statusLabel: AttendanceCalculationResult['statusLabel'];
 
+  // Unrounded status classification via exact cross-multiplication
   if (!meetsTarget) {
     band = 'red';
     statusLabel = 'Shortage';
@@ -152,12 +153,12 @@ export function calculateAttendance(
   let guidanceText: string;
   if (meetsTarget) {
     guidanceText =
-      canSkip === 1 ? 'You can skip 1 class' : `You can skip ${canSkip} classes`;
+      canSkip === 1 ? 'You can skip 1 hour.' : `You can skip ${canSkip} hours.`;
   } else {
     guidanceText =
       mustAttend === 1
-        ? `You must attend 1 more consecutive class to reach ${safeTarget}%.`
-        : `You must attend ${mustAttend} more consecutive classes to reach ${safeTarget}%.`;
+        ? `You must attend 1 consecutive hour to reach ${safeTarget}%.`
+        : `You must attend ${mustAttend} consecutive hours to reach ${safeTarget}%.`;
   }
 
   return {
@@ -165,7 +166,7 @@ export function calculateAttendance(
     total,
     absent,
     hasClasses: true,
-    percentage,
+    percentage: rawPercentage,
     formattedPercentage,
     targetPercent: safeTarget,
     canSkip,

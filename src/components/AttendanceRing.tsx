@@ -71,7 +71,8 @@ export function AttendanceRing({
           ? 'text-emerald-700 dark:text-emerald-400'
           : 'text-slate-600 dark:text-slate-400';
 
-  const displayPercent = hasClasses ? `${safePct.toFixed(2)}%` : '0.00%';
+  const displayPercent = hasClasses ? `${safePct.toFixed(2)}%` : 'No data';
+  const isCompact = size <= 76;
 
   return (
     <div
@@ -106,18 +107,30 @@ export function AttendanceRing({
           y1={ty1}
           x2={tx2}
           y2={ty2}
-          strokeWidth={2}
+          strokeWidth={isCompact ? 1.5 : 2}
           strokeLinecap="round"
           className="stroke-slate-900 dark:stroke-slate-100"
         />
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-2">
-        <span className={`font-mono text-base sm:text-lg font-bold tabular-nums leading-none ${valueTextClass}`}>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-1">
+        <span
+          className={`font-mono font-bold tabular-nums leading-none ${valueTextClass} ${
+            isCompact
+              ? hasClasses
+                ? 'text-[11px]'
+                : 'text-[10px]'
+              : hasClasses
+                ? 'text-base sm:text-lg'
+                : 'text-sm'
+          }`}
+        >
           {displayPercent}
         </span>
-        <span className="mt-1 font-mono text-[10px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-          {targetPercent}% line
-        </span>
+        {!isCompact ? (
+          <span className="mt-1 font-mono text-[10px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            {targetPercent}% line
+          </span>
+        ) : null}
       </div>
     </div>
   );

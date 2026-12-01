@@ -710,21 +710,49 @@ export function parseErpAttendance(raw: unknown, now = new Date()): AttendanceSu
         Math.round(
           pickNumber(
             item,
-            ['attended', 'present', 'classesAttended', 'hoursPresent', 'TotalPresent', 'PresentHours', 'Present'],
+            [
+              'attended',
+              'attendedHours',
+              'AttendedHours',
+              'present',
+              'classesAttended',
+              'hoursPresent',
+              'TotalPresent',
+              'PresentHours',
+              'Present',
+            ],
             0
           )
         )
       );
       const absent = Math.max(
         0,
-        Math.round(pickNumber(item, ['absent', 'TotalAbsent', 'AbsentHours', 'Absent'], 0))
+        Math.round(
+          pickNumber(
+            item,
+            ['absent', 'absentHours', 'TotalAbsent', 'AbsentHours', 'Absent'],
+            0
+          )
+        )
       );
       const rawTotal = Math.max(
         0,
         Math.round(
           pickNumber(
             item,
-            ['total', 'conducted', 'totalClasses', 'hoursConducted', 'TotalHours', 'ConductedHours', 'Total'],
+            [
+              'total',
+              'totalMarkedHours',
+              'TotalMarkedHours',
+              'markedHours',
+              'MarkedHours',
+              'conducted',
+              'totalClasses',
+              'hoursConducted',
+              'TotalHours',
+              'ConductedHours',
+              'Total',
+            ],
             attended + absent
           )
         )
