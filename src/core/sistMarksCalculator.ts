@@ -1,0 +1,545 @@
+import {
+  SIST_GRADE_POINTS,
+  type SistGradeLetter,
+} from './sistGpaEngine';
+import type { ResultsPayload, SubjectCaeMark } from './types';
+
+export type CourseAssessmentScheme = 'theory' | 'practical';
+
+export const THEORY_MAX = {
+  cae1: 50,
+  cae2: 50,
+  assignment: 100,
+  internal: 50,
+  eseRaw: 100,
+  externalConverted: 50,
+  total: 100,
+  eseMinPassRaw: 30, // 30% of 100
+} as const;
+
+export const PRACTICAL_MAX = {
+  continuousAssessment: 30,
+  modelPracticalRaw: 50,
+  modelPracticalConverted: 20,
+  internal: 50,
+  endSemPractical: 50,
+  total: 100,
+  eseMinPassRaw: 15, // 30% of 50
+} as const;
+
+export interface SistGradeThreshold {
+  grade: Extract<SistGradeLetter, 'A++' | 'A+' | 'B++' | 'B+' | 'C'>;
+  minTotalMarks: number;
+  gradePoints: number;
+  rangeLabel: string;
+}
+
+export const SIST_GRADE_THRESHOLDS: readonly SistGradeThreshold[] = [
+  { grade: 'A++', minTotalMarks: 90, gradePoints: 10, rangeLabel: '90–100' },
+  { grade: 'A+', minTotalMarks: 80, gradePoints: 9, rangeLabel: '80–89' },
+  { grade: 'B++', minTotalMarks: 70, gradePoints: 8, rangeLabel: '70–79' },
+  { grade: 'B+', minTotalMarks: 60, gradePoints: 7, rangeLabel: '60–69' },
+  { grade: 'C', minTotalMarks: 50, gradePoints: 6, rangeLabel: '50–59' },
+] as const;
+
+export interface TheoryMarksInput {
+  cae1: number | null;
+  cae2: number | null;
+  assignment: number | null;
+  eseMarks: number | null;
+  /**
+   * When ERP already returns a pre-scaled internal mark out of 50, pass it here
+   * with `erpPreScaledInternal: true` so marks are never converted twice.
+   */
+  erpInternalMarks?: number | null;
+  erpPreScaledInternal?: boolean;
+  /** Official ERP published letter grade (always takes priority over predicted grade) */
+  officialGrade?: SistGradeLetter | null;
+}
+
+export interface PracticalMarksInput {
+  continuousAssessment: number | null; // out of 30
+  modelPractical: number | null; // out of 50 (converted * 0.4 -> 20)
+  endSemesterPractical: number | null; // out of 50
+  erpInternalMarks?: number | null;
+  erpPreScaledInternal?: boolean;
+  officialGrade?: SistGradeLetter | null;
+}
+
+export interface CalculatedMarksBreakdown {
+  scheme: CourseAssessmentScheme;
+  cae1Converted: number | null;
+  cae2Converted: number | null;
+  assignmentConverted: number | null;
+  modelConverted: number | null;
+  internalMarks: number | null;
+  internalComplete: boolean;
+  externalMarks: number | null;
+  totalMarks: number | null;
+  finalComplete: boolean;
+  predictedGrade: SistGradeLetter | null;
+  predictedGradePoints: number | null;
+  effectiveGrade: SistGradeLetter | null;
+  effectiveGradePoints: number | null;
+  isOfficialGrade: boolean;
+  failedEseMinimum: boolean;
+  failedTotalMinimum: boolean;
+  statusLabel: 'Pass' | 'Arrear (RA)' | 'Not Published';
+  usedPreScaledInternal: boolean;
+}
+
+export interface TargetGradeEseRequirement {
+  grade: Extract<SistGradeLetter, 'A++' | 'A+' | 'B++' | 'B+' | 'C'>;
+  gradePoints: number;
+  targetMarks: number;
+  requiredEseRaw: number;
+  eseMax: number;
+  achievable: boolean;
+  message: string;
+}
+
+export interface MarkValidationResult {
+  ok: boolean;
+  value: number | null;
+  error?: string;
+}
+
+/**
+ * Validates a numeric mark input strictly against [0, max].
+ * Distinguishes empty / null ("Not Published") from actual numeric 0.
+ */
+export function validateMarkInput(
+  raw: string | number | null | undefined,
+  max: number,
+  fieldLabel: string
+): MarkValidationResult {
+  if (raw === null || raw === undefined) {
+    return { ok: true, value: null };
+  }
+  if (typeof raw === 'string' && raw.trim() === '') {
+    return { ok: true, value: null };
+  }
+  const num = typeof raw === 'number' ? raw : Number(raw.trim());
+  if (!Number.isFinite(num)) {
+    return { ok: false, value: null, error: `${fieldLabel} must be a valid number.` };
+  }
+  if (num < 0) {
+    return { ok: false, value: null, error: `${fieldLabel} cannot be negative.` };
+  }
+  if (num > max) {
+    return { ok: false, value: null, error: `${fieldLabel} cannot exceed ${max}.` };
+  }
+  return { ok: true, value: num };
+}
+
+function clampMark(value: number | null | undefined, max: number): number | null {
+  if (value === null || value === undefined || !Number.isFinite(value)) return null;
+  return Math.min(max, Math.max(0, value));
+}
+
+export function formatMarkValue(value: number | null, max?: number, decimals = 1): string {
+  if (value === null || !Number.isFinite(value)) return 'Not Published';
+  const rounded = Number.isInteger(value)
+    ? String(value)
+    : Number(value.toFixed(decimals)).toString();
+  return max !== undefined ? `${rounded} / ${max}` : rounded;
+}
+
+/**
+ * Predicts Sathyabama letter grade from total marks (/100) and raw ESE marks.
+ * Requires BOTH >= 50 overall AND >= 30% in ESE (>= 30/100 theory, >= 15/50 practical).
+ */
+export function predictSistGradeFromMarks(
+  totalMarks: number,
+  eseRawMarks: number,
+  eseMaxMarks: number
+): {
+  grade: SistGradeLetter;
+  gradePoints: number;
+  failedEseMinimum: boolean;
+  failedTotalMinimum: boolean;
+} {
+  const eseMinRequired = eseMaxMarks * 0.3;
+  const failedEseMinimum = eseRawMarks + 1e-9 < eseMinRequired;
+  const failedTotalMinimum = totalMarks + 1e-9 < 50;
+
+  if (failedEseMinimum || failedTotalMinimum) {
+    return {
+      grade: 'RA',
+      gradePoints: 0,
+      failedEseMinimum,
+      failedTotalMinimum,
+    };
+  }
+
+  let grade: SistGradeLetter = 'C';
+  if (totalMarks + 1e-9 >= 90) grade = 'A++';
+  else if (totalMarks + 1e-9 >= 80) grade = 'A+';
+  else if (totalMarks + 1e-9 >= 70) grade = 'B++';
+  else if (totalMarks + 1e-9 >= 60) grade = 'B+';
+
+  return {
+    grade,
+    gradePoints: SIST_GRADE_POINTS[grade],
+    failedEseMinimum: false,
+    failedTotalMinimum: false,
+  };
+}
+
+/**
+ * Theory Internal & Final Marks Engine (Sathyabama Regulations):
+ * - CAE 1 (/50) -> cae1Converted = cae1 * 0.4  (max 20)
+ * - CAE 2 (/50) -> cae2Converted = cae2 * 0.4  (max 20)
+ * - Assignment (/100) -> assignmentConverted = assignment * 0.1  (max 10)
+ * - internalMarks = cae1Converted + cae2Converted + assignmentConverted  (max 50)
+ * - externalMarks = eseMarks * 0.5  (max 50)
+ * - totalMarks = internalMarks + externalMarks  (max 100)
+ * Does NOT convert marks twice if ERP already provides scaled internal marks.
+ */
+export function calculateTheoryMarks(input: TheoryMarksInput): CalculatedMarksBreakdown {
+  const cae1 = clampMark(input.cae1, THEORY_MAX.cae1);
+  const cae2 = clampMark(input.cae2, THEORY_MAX.cae2);
+  const assignment = clampMark(input.assignment, THEORY_MAX.assignment);
+  const eseRaw = clampMark(input.eseMarks, THEORY_MAX.eseRaw);
+  const preScaled = clampMark(input.erpInternalMarks, THEORY_MAX.internal);
+
+  const cae1Converted = cae1 !== null ? cae1 * 0.4 : null;
+  const cae2Converted = cae2 !== null ? cae2 * 0.4 : null;
+  const assignmentConverted = assignment !== null ? assignment * 0.1 : null;
+
+  let internalMarks: number | null = null;
+  let internalComplete = false;
+  let usedPreScaledInternal = false;
+
+  if (input.erpPreScaledInternal && preScaled !== null) {
+    // Use pre-scaled ERP internal marks directly without converting a second time
+    internalMarks = preScaled;
+    internalComplete = true;
+    usedPreScaledInternal = true;
+  } else if (
+    cae1Converted !== null &&
+    cae2Converted !== null &&
+    assignmentConverted !== null
+  ) {
+    internalMarks = cae1Converted + cae2Converted + assignmentConverted;
+    internalComplete = true;
+  } else if (preScaled !== null && cae1 === null && cae2 === null && assignment === null) {
+    internalMarks = preScaled;
+    internalComplete = true;
+    usedPreScaledInternal = true;
+  }
+
+  const externalMarks = eseRaw !== null ? eseRaw * 0.5 : null;
+  const finalComplete = internalMarks !== null && externalMarks !== null && eseRaw !== null;
+  const totalMarks = finalComplete ? internalMarks! + externalMarks! : null;
+
+  let predictedGrade: SistGradeLetter | null = null;
+  let predictedGradePoints: number | null = null;
+  let failedEseMinimum = false;
+  let failedTotalMinimum = false;
+
+  if (finalComplete && totalMarks !== null && eseRaw !== null) {
+    const pred = predictSistGradeFromMarks(totalMarks, eseRaw, THEORY_MAX.eseRaw);
+    predictedGrade = pred.grade;
+    predictedGradePoints = pred.gradePoints;
+    failedEseMinimum = pred.failedEseMinimum;
+    failedTotalMinimum = pred.failedTotalMinimum;
+  }
+
+  const isOfficialGrade = Boolean(input.officialGrade);
+  const effectiveGrade = input.officialGrade ?? predictedGrade;
+  const effectiveGradePoints =
+    effectiveGrade !== null ? SIST_GRADE_POINTS[effectiveGrade] : null;
+
+  const statusLabel: CalculatedMarksBreakdown['statusLabel'] =
+    effectiveGrade === null
+      ? 'Not Published'
+      : effectiveGrade === 'RA' ||
+          effectiveGrade === 'AAA' ||
+          effectiveGrade === 'W' ||
+          effectiveGrade === 'ABS'
+        ? 'Arrear (RA)'
+        : 'Pass';
+
+  return {
+    scheme: 'theory',
+    cae1Converted,
+    cae2Converted,
+    assignmentConverted,
+    modelConverted: null,
+    internalMarks,
+    internalComplete,
+    externalMarks,
+    totalMarks,
+    finalComplete,
+    predictedGrade,
+    predictedGradePoints,
+    effectiveGrade,
+    effectiveGradePoints,
+    isOfficialGrade,
+    failedEseMinimum,
+    failedTotalMinimum,
+    statusLabel,
+    usedPreScaledInternal,
+  };
+}
+
+/**
+ * Practical Marks Engine (Sathyabama Regulations):
+ * - Continuous Assessment: max 30
+ * - Model Practical: max 50 raw converted to 20 (modelPractical * 0.4)
+ * - internalMarks = continuousAssessment + modelPractical * 0.4 (max 50)
+ * - End Semester Practical: max 50 (minimum 30% = 15 to pass)
+ * - totalMarks = internalMarks + endSemesterPractical (max 100)
+ */
+export function calculatePracticalMarks(input: PracticalMarksInput): CalculatedMarksBreakdown {
+  const ca = clampMark(input.continuousAssessment, PRACTICAL_MAX.continuousAssessment);
+  const modelRaw = clampMark(input.modelPractical, PRACTICAL_MAX.modelPracticalRaw);
+  const esePractical = clampMark(input.endSemesterPractical, PRACTICAL_MAX.endSemPractical);
+  const preScaled = clampMark(input.erpInternalMarks, PRACTICAL_MAX.internal);
+
+  const modelConverted = modelRaw !== null ? modelRaw * 0.4 : null;
+
+  let internalMarks: number | null = null;
+  let internalComplete = false;
+  let usedPreScaledInternal = false;
+
+  if (input.erpPreScaledInternal && preScaled !== null) {
+    internalMarks = preScaled;
+    internalComplete = true;
+    usedPreScaledInternal = true;
+  } else if (ca !== null && modelConverted !== null) {
+    internalMarks = ca + modelConverted;
+    internalComplete = true;
+  } else if (preScaled !== null && ca === null && modelRaw === null) {
+    internalMarks = preScaled;
+    internalComplete = true;
+    usedPreScaledInternal = true;
+  }
+
+  const externalMarks = esePractical;
+  const finalComplete = internalMarks !== null && externalMarks !== null;
+  const totalMarks = finalComplete ? internalMarks! + externalMarks! : null;
+
+  let predictedGrade: SistGradeLetter | null = null;
+  let predictedGradePoints: number | null = null;
+  let failedEseMinimum = false;
+  let failedTotalMinimum = false;
+
+  if (finalComplete && totalMarks !== null && esePractical !== null) {
+    const pred = predictSistGradeFromMarks(totalMarks, esePractical, PRACTICAL_MAX.endSemPractical);
+    predictedGrade = pred.grade;
+    predictedGradePoints = pred.gradePoints;
+    failedEseMinimum = pred.failedEseMinimum;
+    failedTotalMinimum = pred.failedTotalMinimum;
+  }
+
+  const isOfficialGrade = Boolean(input.officialGrade);
+  const effectiveGrade = input.officialGrade ?? predictedGrade;
+  const effectiveGradePoints =
+    effectiveGrade !== null ? SIST_GRADE_POINTS[effectiveGrade] : null;
+
+  const statusLabel: CalculatedMarksBreakdown['statusLabel'] =
+    effectiveGrade === null
+      ? 'Not Published'
+      : effectiveGrade === 'RA' ||
+          effectiveGrade === 'AAA' ||
+          effectiveGrade === 'W' ||
+          effectiveGrade === 'ABS'
+        ? 'Arrear (RA)'
+        : 'Pass';
+
+  return {
+    scheme: 'practical',
+    cae1Converted: null,
+    cae2Converted: null,
+    assignmentConverted: null,
+    modelConverted,
+    internalMarks,
+    internalComplete,
+    externalMarks,
+    totalMarks,
+    finalComplete,
+    predictedGrade,
+    predictedGradePoints,
+    effectiveGrade,
+    effectiveGradePoints,
+    isOfficialGrade,
+    failedEseMinimum,
+    failedTotalMinimum,
+    statusLabel,
+    usedPreScaledInternal,
+  };
+}
+
+/**
+ * Target Grade Calculator:
+ * - Theory: requiredESE = Math.ceil(Math.max(30, (targetMarks - internalMarks) * 2))
+ *   If requiredESE > 100 -> "Target grade not achievable."
+ * - Practical: requiredESE = Math.ceil(Math.max(15, targetMarks - internalMarks))
+ *   If requiredESE > 50 -> "Target grade not achievable."
+ */
+export function calculateRequiredEseForGrade(
+  internalMarks: number,
+  targetGrade: Extract<SistGradeLetter, 'A++' | 'A+' | 'B++' | 'B+' | 'C'>,
+  scheme: CourseAssessmentScheme = 'theory'
+): TargetGradeEseRequirement {
+  const safeInternal = Math.min(50, Math.max(0, Number.isFinite(internalMarks) ? internalMarks : 0));
+  const threshold = SIST_GRADE_THRESHOLDS.find((t) => t.grade === targetGrade) ?? SIST_GRADE_THRESHOLDS[4];
+
+  if (scheme === 'practical') {
+    const rawRequired = Math.ceil(Math.max(PRACTICAL_MAX.eseMinPassRaw, threshold.minTotalMarks - safeInternal));
+    const achievable = rawRequired <= PRACTICAL_MAX.endSemPractical;
+    return {
+      grade: threshold.grade,
+      gradePoints: threshold.gradePoints,
+      targetMarks: threshold.minTotalMarks,
+      requiredEseRaw: rawRequired,
+      eseMax: PRACTICAL_MAX.endSemPractical,
+      achievable,
+      message: achievable
+        ? `Need ${rawRequired} / ${PRACTICAL_MAX.endSemPractical} in End Semester Practical for ${threshold.grade}.`
+        : 'Target grade not achievable.',
+    };
+  }
+
+  const rawRequired = Math.ceil(
+    Math.max(THEORY_MAX.eseMinPassRaw, (threshold.minTotalMarks - safeInternal) * 2)
+  );
+  const achievable = rawRequired <= THEORY_MAX.eseRaw;
+
+  return {
+    grade: threshold.grade,
+    gradePoints: threshold.gradePoints,
+    targetMarks: threshold.minTotalMarks,
+    requiredEseRaw: rawRequired,
+    eseMax: THEORY_MAX.eseRaw,
+    achievable,
+    message: achievable
+      ? `Need ${rawRequired} / ${THEORY_MAX.eseRaw} in End Semester Exam for ${threshold.grade}.`
+      : 'Target grade not achievable.',
+  };
+}
+
+export function calculateAllTargetGradeRequirements(
+  internalMarks: number,
+  scheme: CourseAssessmentScheme = 'theory'
+): TargetGradeEseRequirement[] {
+  return SIST_GRADE_THRESHOLDS.map((t) =>
+    calculateRequiredEseForGrade(internalMarks, t.grade, scheme)
+  );
+}
+
+export interface SistMarksSubjectRecord {
+  courseCode: string;
+  courseName: string;
+  credits: number;
+  scheme: CourseAssessmentScheme;
+  // Theory raw inputs
+  cae1: number | null;
+  cae2: number | null;
+  assignment: number | null; // out of 100
+  eseMarks: number | null; // out of 100
+  // Practical raw inputs
+  continuousAssessment: number | null; // out of 30
+  modelPractical: number | null; // out of 50
+  endSemesterPractical: number | null; // out of 50
+  // Pre-scaled ERP internal (never double-converted)
+  erpInternalMarks: number | null;
+  erpPreScaledInternal: boolean;
+  officialGrade: SistGradeLetter | null;
+}
+
+function isPracticalSubject(code: string, name: string, credits: number): boolean {
+  const lowerName = name.toLowerCase();
+  if (/\blab\b|laboratory|practical|workshop|studio/i.test(lowerName)) return true;
+  if (/^scsa2|^scs4/i.test(code.trim()) && credits <= 2) return true;
+  return false;
+}
+
+/**
+ * Adapts ERP CAE marks from ResultsPayload into the official Sathyabama Theory/Practical
+ * calculation model without ever double-converting already-scaled ERP internal values.
+ */
+export function adaptErpCaeMarksToSistSubjects(
+  payload: ResultsPayload | null
+): SistMarksSubjectRecord[] {
+  const caeMarks: SubjectCaeMark[] = payload?.caeMarks ?? [];
+  return caeMarks.map((item) => {
+    const practical = isPracticalSubject(item.courseCode, item.courseName, item.credits);
+
+    if (practical) {
+      // Map ERP lab internal scores cleanly onto the 30 CA + 50 Model (20 scaled) scheme
+      const ca =
+        item.cae1 !== null
+          ? Math.min(30, Math.round((item.cae1 / Math.max(1, item.cae1Max)) * 30 * 10) / 10)
+          : null;
+      const model =
+        item.cae2 !== null
+          ? Math.min(50, Math.round((item.cae2 / Math.max(1, item.cae2Max)) * 50 * 10) / 10)
+          : null;
+      const hasRawBoth = ca !== null && model !== null;
+      const erpInternal =
+        item.standing !== 'pending' && item.internalMax > 0
+          ? Math.min(50, (item.internalTotal / item.internalMax) * 50)
+          : null;
+
+      return {
+        courseCode: item.courseCode,
+        courseName: item.courseName,
+        credits: item.credits > 0 ? item.credits : 2,
+        scheme: 'practical',
+        cae1: null,
+        cae2: null,
+        assignment: null,
+        eseMarks: null,
+        continuousAssessment: ca,
+        modelPractical: model,
+        endSemesterPractical: null,
+        erpInternalMarks: erpInternal,
+        erpPreScaledInternal: !hasRawBoth && erpInternal !== null,
+        officialGrade: null,
+      };
+    }
+
+    // Theory subject: scale ERP assignment/bonus onto the official /100 assignment scale
+    const cae1Raw =
+      item.cae1 !== null
+        ? Math.min(50, Math.round((item.cae1 / Math.max(1, item.cae1Max)) * 50 * 10) / 10)
+        : null;
+    const cae2Raw =
+      item.cae2 !== null
+        ? Math.min(50, Math.round((item.cae2 / Math.max(1, item.cae2Max)) * 50 * 10) / 10)
+        : null;
+    const assignmentOutOf100 =
+      item.internalBonus !== null
+        ? item.internalBonusMax <= 10
+          ? Math.min(100, Math.round((item.internalBonus / Math.max(1, item.internalBonusMax)) * 100 * 10) / 10)
+          : Math.min(100, item.internalBonus)
+        : null;
+
+    const hasAllThreeRaw =
+      cae1Raw !== null && cae2Raw !== null && assignmentOutOf100 !== null;
+    const erpInternal =
+      item.standing !== 'pending' && item.internalMax > 0
+        ? Math.min(50, (item.internalTotal / item.internalMax) * 50)
+        : null;
+
+    return {
+      courseCode: item.courseCode,
+      courseName: item.courseName,
+      credits: item.credits > 0 ? item.credits : 3,
+      scheme: 'theory',
+      cae1: cae1Raw,
+      cae2: cae2Raw,
+      assignment: assignmentOutOf100,
+      eseMarks: null,
+      continuousAssessment: null,
+      modelPractical: null,
+      endSemesterPractical: null,
+      erpInternalMarks: erpInternal,
+      erpPreScaledInternal: !hasAllThreeRaw && erpInternal !== null,
+      officialGrade: null,
+    };
+  });
+}
