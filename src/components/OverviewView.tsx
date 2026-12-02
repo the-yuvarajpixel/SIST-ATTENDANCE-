@@ -659,6 +659,7 @@ export function OverviewView({
             <AttendanceRing
               percentage={overallAttendance.overallPercentage}
               targetPercent={attendanceTarget}
+              hasClasses={overallAttendance.totalHeld > 0}
               size={104}
               strokeWidth={9}
               label="Overall"

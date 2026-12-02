@@ -7,6 +7,7 @@ import {
   calculateSistTargetCgpa,
   evaluateAuditCourse,
   evaluateSistDegreeClassification,
+  gradeToResultStatus,
   resolveCourseGradeWithPassRules,
   type SistCourseResult,
 } from './sistGpaEngine';
@@ -23,7 +24,7 @@ function makeCourse(overrides: Partial<SistCourseResult>): SistCourseResult {
     totalMarks: overrides.totalMarks ?? 84,
     letterGrade: grade,
     gradePoints: SIST_GRADE_POINTS[grade],
-    resultStatus: overrides.resultStatus ?? (SIST_GRADE_POINTS[grade] > 0 ? 'PASS' : grade),
+    resultStatus: overrides.resultStatus ?? gradeToResultStatus(grade),
     isOfficialGrade: overrides.isOfficialGrade ?? true,
     isAudit: overrides.isAudit ?? false,
     auditAttendancePct: overrides.auditAttendancePct,

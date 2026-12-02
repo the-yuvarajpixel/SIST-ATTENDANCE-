@@ -42,6 +42,7 @@ import {
 import type { GradeLetter, NavSection, PlannedCourse, ResultsPayload } from '../core/types';
 import type { SectionState } from './OverviewView';
 import { SectionError, SectionSkeleton, StaleBanner } from './SectionNotice';
+import { SistCgpaPlannerPanel } from './SistCgpaPlannerPanel';
 
 interface ResultsViewProps {
   section: SectionState<ResultsPayload>;
@@ -673,6 +674,12 @@ export function ResultsView({ section, onNavigate, onRetry }: ResultsViewProps) 
               ) : null}
             </div>
           </section>
+
+          {/* Official Sathyabama Regulations 2019 & 2023 Exact CGPA, Target Planner & Degree Classification */}
+          <SistCgpaPlannerPanel
+            results={payload}
+            isLiveMode={section.envelope?.mode === 'live'}
+          />
 
           {/* KPI Row */}
           <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">

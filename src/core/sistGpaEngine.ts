@@ -64,6 +64,18 @@ export type SistResultStatus =
   | 'AUDIT_FAIL'
   | 'PENDING';
 
+export function gradeToResultStatus(grade: SistGradeLetter): SistResultStatus {
+  switch (grade) {
+    case 'RA':
+    case 'AAA':
+    case 'W':
+    case 'ABS':
+      return grade;
+    default:
+      return 'PASS';
+  }
+}
+
 export interface SistCourseResult {
   courseCode: string;
   courseName: string;
@@ -244,7 +256,7 @@ export function resolveCourseGradeWithPassRules(params: {
   // Official ERP grade always takes priority over calculated estimate
   if (params.officialGrade) {
     const g = params.officialGrade;
-    const status: SistResultStatus = isSistPassingGrade(g) ? 'PASS' : g;
+    const status: SistResultStatus = gradeToResultStatus(g);
     return {
       letterGrade: g,
       gradePoints: SIST_GRADE_POINTS[g],
@@ -760,7 +772,7 @@ export function buildSistCoursesFromPayload(
         totalMarks: isLiveMode ? null : est.total,
         letterGrade: sistGrade,
         gradePoints: SIST_GRADE_POINTS[sistGrade],
-        resultStatus: isSistPassingGrade(sistGrade) ? 'PASS' : sistGrade,
+        resultStatus: gradeToResultStatus(sistGrade),
         isOfficialGrade: true,
         isAudit: c.credits === 0,
         attemptNumber: 1,

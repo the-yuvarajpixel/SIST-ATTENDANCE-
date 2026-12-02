@@ -1002,7 +1002,7 @@ test('sistmateContent enforces 8-slide structure, under-200-word summary, sample
   assert.equal(SISTMATE_PROMISE, 'Know where you stand before the next class.');
   assert.equal(
     SISTMATE_DISCLAIMER,
-    'SIST-attendance is an independent project and is not affiliated with Sathyabama or its ERP.'
+    'SIST Student Portal is an independent project and is not affiliated with Sathyabama or its ERP.'
   );
   assert.doesNotMatch(SISTMATE_UNDER_200_SUMMARY, /sistmate/i);
   assert.match(SISTMATE_UNDER_200_SUMMARY, /SIST-attendance/);

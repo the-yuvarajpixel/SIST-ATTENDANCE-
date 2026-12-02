@@ -1,8 +1,14 @@
 import 'dotenv/config';
+import http from 'node:http';
 import path from 'node:path';
 import express from 'express';
 import { getTodayLocalDateKey, normalizeAttendanceEndDate } from './src/core/attendance';
 import { TwoTierCache } from './src/core/cache';
+import { registerLoginRoutes } from './src/api/login';
+import { registerLogoutRoutes } from './src/api/logout';
+import { registerRefreshRoutes } from './src/api/refresh';
+import { registerSessionAndDataRoutes } from './src/api/session';
+import { UserScopedCache } from './src/services/cache';
 import { mergeCaeMarks } from './src/core/caeUpload';
 import { extractErpAccessToken } from './src/core/erpTokenHelper';
 import { LiveUpstreamError } from './src/core/liveParsers';
@@ -90,6 +96,7 @@ function parseErpRole(raw: unknown): ErpUserRole {
 }
 
 const cache = new TwoTierCache();
+const userCache = new UserScopedCache(cache);
 
 // Per-user simulated ERP outage toggle so users can verify stale-while-error resilience live.
 const simulatedErpOutage = new Set<string>();
@@ -107,12 +114,16 @@ function applyUploadedCaeOverlay(userHash: string, payload: ResultsPayload): Res
   };
 }
 
-function resolveActiveSession(req: express.Request, res: express.Response): StoredSession | null {
+function resolveActiveSession(
+  req: express.Request,
+  res: express.Response,
+  forceDemoAutostart = false
+): StoredSession | null {
   const { session, explicitlySignedOut } = readSession(req);
   if (session) return session;
-  if (explicitlySignedOut || DEFAULT_MODE === 'live') return null;
+  if (!forceDemoAutostart && (explicitlySignedOut || DEFAULT_MODE === 'live')) return null;
 
-  // In default mock mode, seamlessly start a demo session on first visit so the dashboard works immediately.
+  // Start a deterministic demo session for instant preview or ?autostart=1
   return writeSessionCookie(req, res, {
     registerNumber: '42110482',
     name: 'Arjun Subramanian',
@@ -312,9 +323,10 @@ export function createApp() {
     res.json(report);
   });
 
-  // Session inspection
+  // Session inspection (auto-starts demo session only when ?autostart=1 is requested)
   app.get('/api/session', (req, res) => {
-    const session = resolveActiveSession(req, res);
+    const autostart = req.query.autostart === '1';
+    const session = autostart ? resolveActiveSession(req, res, true) : readSession(req).session;
     if (!session) {
       res.json({ authenticated: false, user: null });
       return;
@@ -532,20 +544,20 @@ export function createApp() {
     res.json({ authenticated: true, user: toPublicUser(stored) });
   });
 
-  // Sign out (clears cookie + per-user cache)
-  app.post('/api/auth/logout', (req, res) => {
-    const { session } = readSession(req);
-    if (session) {
+  // Application-owned ERP/LMS authentication, session, refresh, logout & data routes (src/api/*)
+  registerLoginRoutes(app, userCache);
+  registerRefreshRoutes(app);
+  registerLogoutRoutes(app, userCache, {
+    onSessionCleared: (session) => {
       const userHash = TwoTierCache.hashUserKey(
         JSON.stringify([session.registerNumber, session.name, session.exp])
       );
       cache.clearUser(userHash);
       simulatedErpOutage.delete(userHash);
       uploadedCaeMarks.delete(userHash);
-    }
-    clearSessionCookie(req, res);
-    res.json({ ok: true });
+    },
   });
+  registerSessionAndDataRoutes(app, userCache);
 
   // Connect or update live Moodle LMS and/or College ERP credentials in-place without losing the other portal
   app.post('/api/auth/connect', async (req, res) => {
@@ -1477,6 +1489,8 @@ export function createApp() {
 
 async function startServer() {
   const app = createApp();
+  const httpServer = http.createServer(app);
+
   if (process.env.NODE_ENV === 'production' || process.argv.includes('--production')) {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
@@ -1486,18 +1500,27 @@ async function startServer() {
   } else {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: { server: httpServer },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`SIST Student Portal running at http://0.0.0.0:${PORT}`);
   });
 }
 
-if (!process.env.VERCEL && !process.env.VITEST && !process.env.DISABLE_AUTO_START) {
+if (
+  !process.env.VERCEL &&
+  !process.env.VITEST &&
+  !process.env.DISABLE_AUTO_START &&
+  !process.env.NODE_TEST_CONTEXT &&
+  !process.argv.includes('--test')
+) {
   startServer().catch((err) => {
     console.error('Failed to start server:', err);
     process.exit(1);

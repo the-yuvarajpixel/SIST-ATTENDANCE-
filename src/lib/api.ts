@@ -4,7 +4,10 @@ import type {
   DeadlineItem,
   ErpCaeDirectSyncStatus,
   ErpUserRole,
+  FeeRecord,
   HealthReport,
+  LmsAssignmentItem,
+  LmsCourseItem,
   NotificationItem,
   PortalSyncReport,
   ResultsPayload,
@@ -28,6 +31,24 @@ export interface LoginInput {
   lmsPassword?: string;
 }
 
+export interface ErpAuthInput {
+  registerNumber?: string;
+  password?: string;
+  erpToken?: string;
+  name?: string;
+  mode?: DataSourceMode | 'demo';
+  erpRole?: ErpUserRole;
+  keepSignedIn?: boolean;
+  connectDemoLms?: boolean;
+}
+
+export interface LmsAuthInput {
+  username?: string;
+  password?: string;
+  lmsToken?: string;
+  mode?: DataSourceMode | 'demo';
+}
+
 export interface ConnectPortalsInput {
   registerNumber?: string;
   erpRole?: ErpUserRole;
@@ -48,6 +69,9 @@ export interface LoginErrorResponse {
 export interface AuthSessionResponse {
   authenticated: boolean;
   user: SessionUser;
+  erpConnected?: boolean;
+  lmsConnected?: boolean;
+  expiresAt?: string;
   warning?: string;
 }
 
@@ -64,6 +88,23 @@ export type CaeUploadResponse = SectionEnvelope<ResultsPayload> & {
   erpSync?: ErpCaeDirectSyncStatus;
   user?: SessionUser;
 };
+
+export interface LmsCoursesPayload {
+  courses: LmsCourseItem[];
+  sourceMode: 'demo' | 'live';
+  notice?: string;
+}
+
+export interface LmsAssignmentsPayload {
+  assignments: LmsAssignmentItem[];
+  sourceMode: 'demo' | 'live';
+}
+
+export interface FeesPayload {
+  fees: FeeRecord[];
+  verifiedLiveEndpoint: boolean;
+  notice: string;
+}
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -98,10 +139,46 @@ export const api = {
     );
   },
 
+  getAuthSession() {
+    return requestJson<{
+      authenticated: boolean;
+      user: SessionUser | null;
+      erpConnected: boolean;
+      lmsConnected: boolean;
+      expiresAt: string | null;
+    }>('/api/auth/session');
+  },
+
   login(input: LoginInput) {
     return requestJson<AuthSessionResponse>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify(input),
+    });
+  },
+
+  loginErp(input: ErpAuthInput) {
+    return requestJson<AuthSessionResponse>('/api/auth/erp', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  connectLms(input: LmsAuthInput) {
+    return requestJson<AuthSessionResponse>('/api/auth/lms', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  disconnectLms() {
+    return requestJson<AuthSessionResponse & { ok: boolean }>('/api/auth/lms/disconnect', {
+      method: 'POST',
+    });
+  },
+
+  refreshSession() {
+    return requestJson<AuthSessionResponse & { refreshed: boolean }>('/api/auth/refresh', {
+      method: 'POST',
     });
   },
 
@@ -152,6 +229,18 @@ export const api = {
 
   getResults(refresh = false) {
     return requestJson<SectionEnvelope<ResultsPayload>>(`/api/portal/results${refresh ? '?refresh=1' : ''}`);
+  },
+
+  getFees(refresh = false) {
+    return requestJson<SectionEnvelope<FeesPayload>>(`/api/fees${refresh ? '?refresh=1' : ''}`);
+  },
+
+  getLmsCourses(refresh = false) {
+    return requestJson<SectionEnvelope<LmsCoursesPayload>>(`/api/lms/courses${refresh ? '?refresh=1' : ''}`);
+  },
+
+  getLmsAssignments(refresh = false) {
+    return requestJson<SectionEnvelope<LmsAssignmentsPayload>>(`/api/lms/assignments${refresh ? '?refresh=1' : ''}`);
   },
 
   uploadCaeMarks(

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, CreditCard, ReceiptText } from 'lucide-react';
+import { Calendar, CheckCircle2, CreditCard, Download, ReceiptText } from 'lucide-react';
 import { computeAttendanceStats, formatSmartSkipAttendText } from '../core/attendance';
+import { generateTimetableIcs, getAsiaKolkataNowParts } from '../core/icsExport';
 import { findNextClass } from '../core/schedule';
 import type { AttendanceSubject, DeadlineItem, TimetableSlot, Weekday } from '../core/types';
 import type { SectionState } from './OverviewView';
@@ -48,15 +49,42 @@ export function TimetableView({
   onRetry,
 }: TimetableViewProps) {
   const [selectedDay, setSelectedDay] = useState<Weekday | 'All'>(getDefaultDay);
+  const [icsPanelOpen, setIcsPanelOpen] = useState(false);
+  const [semStartDate, setSemStartDate] = useState('');
+  const [semEndDate, setSemEndDate] = useState('');
+  const [icsNotice, setIcsNotice] = useState<string | null>(null);
 
   const slots = timetable.envelope?.data ?? [];
   const subjects = attendance.envelope?.data ?? [];
   const deadlineList = deadlines?.envelope?.data ?? [];
   const attendanceMap = useMemo(() => new Map(subjects.map((s) => [s.courseCode, s])), [subjects]);
+  const istNow = useMemo(() => getAsiaKolkataNowParts(new Date()), []);
   const nextClass = useMemo(
     () => findNextClass(slots, subjects, new Date(), attendanceTarget),
     [slots, subjects, attendanceTarget]
   );
+
+  function handleExportIcs() {
+    const result = generateTimetableIcs(slots, {
+      calendarName: 'SIST Student Portal Timetable',
+      semesterStartDate: semStartDate || undefined,
+      semesterEndDate: semEndDate || undefined,
+    });
+    const blob = new Blob([result.ics], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'sist-timetable.ics';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setIcsNotice(
+      result.hasRecurrence
+        ? `Exported ${result.eventCount} recurring weekly events (${semStartDate} to ${semEndDate}, Asia/Kolkata).`
+        : `Exported ${result.eventCount} single-occurrence events (Asia/Kolkata). Add both semester start and end dates to attach weekly RRULE recurrence.`
+    );
+  }
 
   const feeItems = useMemo(() => {
     const erpFees = deadlineList.filter((d) => d.kind === 'fee');
@@ -86,36 +114,96 @@ export function TimetableView({
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-50">
-              Weekly Timetable &amp; Fees
+            <h2 className="font-display text-2xl font-bold tracking-wide text-slate-900 dark:text-slate-50">
+              Weekly Timetable &amp; Calendar Export
             </h2>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              {nextClass ? `Next up: ${nextClass.headline}` : 'Semester VI class schedule'}
+              {nextClass ? `Next up: ${nextClass.headline}` : 'Semester VI class schedule'} ·{' '}
+              <span className="font-mono text-xs text-slate-500">
+                IST (Asia/Kolkata): {istNow.formattedDate}
+              </span>
             </p>
           </div>
 
-          <div
-            role="group"
-            aria-label="Filter timetable by day"
-            className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 p-1"
-          >
-            {([...DAYS, 'All'] as const).map((day) => (
-              <button
-                key={day}
-                type="button"
-                onClick={() => setSelectedDay(day)}
-                aria-pressed={selectedDay === day}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                  selectedDay === day
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                {day === 'All' ? 'Full week' : day}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIcsPanelOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              <Calendar className="h-3.5 w-3.5 text-teal-600" aria-hidden="true" />
+              Export .ICS
+            </button>
+
+            <div
+              role="group"
+              aria-label="Filter timetable by day"
+              className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 p-1"
+            >
+              {([...DAYS, 'All'] as const).map((day) => (
+                <button
+                  key={day}
+                  type="button"
+                  onClick={() => setSelectedDay(day)}
+                  aria-pressed={selectedDay === day}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    selectedDay === day
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {day === 'All' ? 'Full week' : day}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
+
+        {icsPanelOpen && (
+          <div className="mt-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60 p-4 space-y-3">
+            <div className="flex flex-wrap items-end gap-3">
+              <div>
+                <label htmlFor="ics-start-date" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  Semester Start Date (Optional)
+                </label>
+                <input
+                  id="ics-start-date"
+                  type="date"
+                  value={semStartDate}
+                  onChange={(e) => setSemStartDate(e.target.value)}
+                  className="mt-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label htmlFor="ics-end-date" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  Semester End Date (Optional)
+                </label>
+                <input
+                  id="ics-end-date"
+                  type="date"
+                  value={semEndDate}
+                  onChange={(e) => setSemEndDate(e.target.value)}
+                  className="mt-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleExportIcs}
+                disabled={slots.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:hover:bg-teal-500 cursor-pointer disabled:opacity-50"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Download .ics Calendar
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              RFC 5545 calendar file in <span className="font-mono">Asia/Kolkata</span> timezone. Weekly recurrence (<span className="font-mono">RRULE</span>) is added only when both semester start and end dates are provided.
+            </p>
+            {icsNotice && (
+              <p className="text-xs font-semibold text-teal-700 dark:text-teal-400">{icsNotice}</p>
+            )}
+          </div>
+        )}
       </section>
 
       {/* College Fee Status Summary Card */}

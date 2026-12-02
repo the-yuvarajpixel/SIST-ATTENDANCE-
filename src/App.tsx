@@ -5,12 +5,18 @@ import { AttendanceView } from './components/AttendanceView';
 import { CommandPalette } from './components/CommandPalette';
 import { DeadlinesView } from './components/DeadlinesView';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FeesView } from './components/FeesView';
+import { GradePointsReferenceView } from './components/GradePointsReferenceView';
 import { LiveLoginGuideView } from './components/LiveLoginGuideView';
+import { LmsPortalView } from './components/LmsPortalView';
 import { MarksView } from './components/MarksView';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { NotificationsView } from './components/NotificationsView';
 import { OverviewView, type SectionState } from './components/OverviewView';
 import { PortalSyncView, type AutoSyncIntervalMinutes } from './components/PortalSyncView';
+import { PublicAttendanceCalculatorView } from './components/PublicAttendanceCalculatorView';
+import { PublicCgpaCalculatorView } from './components/PublicCgpaCalculatorView';
+import { OfflineIndicator } from './components/PWAInstallButton';
 import { ResultsView } from './components/ResultsView';
 import { SetupHealthView } from './components/SetupHealthView';
 import { Sidebar } from './components/Sidebar';
@@ -115,13 +121,30 @@ function getInitialAutoSyncMinutes(): AutoSyncIntervalMinutes {
   return 5;
 }
 
-type PreLoginPage = 'welcome' | 'signin' | 'presentation' | 'guide';
+type PreLoginPage =
+  | 'welcome'
+  | 'signin'
+  | 'presentation'
+  | 'guide'
+  | 'attendance-calculator'
+  | 'cgpa-calculator'
+  | 'grade-points';
 
 function resolveSectionFromPathname(pathname: string): NavSection | null {
   switch (pathname) {
     case '/attendance':
-    case '/calculator':
       return 'attendance';
+    case '/attendance-calculator':
+    case '/calculator':
+      return 'attendance-calculator';
+    case '/cgpa-calculator':
+      return 'cgpa-calculator';
+    case '/grade-points':
+      return 'grade-points';
+    case '/lms':
+      return 'lms';
+    case '/fees':
+      return 'fees';
     case '/trends':
       return 'attendance-trends';
     case '/timetable':
@@ -152,7 +175,17 @@ function resolveSectionFromPathname(pathname: string): NavSection | null {
 function resolvePathnameForSection(section: NavSection, currentPathname: string): string {
   switch (section) {
     case 'attendance':
-      return currentPathname === '/calculator' ? '/calculator' : '/attendance';
+      return '/attendance';
+    case 'attendance-calculator':
+      return currentPathname === '/calculator' ? '/calculator' : '/attendance-calculator';
+    case 'cgpa-calculator':
+      return '/cgpa-calculator';
+    case 'grade-points':
+      return '/grade-points';
+    case 'lms':
+      return '/lms';
+    case 'fees':
+      return '/fees';
     case 'attendance-trends':
       return '/trends';
     case 'timetable':
@@ -185,9 +218,12 @@ function getInitialPreLoginPage(): PreLoginPage {
   if (typeof window !== 'undefined') {
     const path = window.location.pathname;
     if (path === '/login') return 'signin';
+    if (path === '/attendance-calculator' || path === '/calculator') return 'attendance-calculator';
+    if (path === '/cgpa-calculator') return 'cgpa-calculator';
+    if (path === '/grade-points') return 'grade-points';
     if (path === '/presentation') return 'presentation';
     if (path === '/live-guide') return 'guide';
-    if (path === '/attendance' || path === '/calculator' || path === '/marks' || path === '/results' || path === '/timetable') {
+    if (path === '/attendance' || path === '/marks' || path === '/results' || path === '/timetable' || path === '/lms' || path === '/fees') {
       return 'signin';
     }
   }
@@ -837,86 +873,136 @@ export default function App() {
   }
 
   if (!user) {
+    const goToPreLogin = (page: PreLoginPage, path?: string) => {
+      setPreLoginPage(page);
+      if (typeof window !== 'undefined' && path) {
+        window.history.replaceState(null, '', path);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    if (preLoginPage === 'attendance-calculator') {
+      return (
+        <>
+          <PublicAttendanceCalculatorView
+            onNavigateWelcome={() => goToPreLogin('welcome', '/welcome')}
+            onNavigateLogin={() => goToPreLogin('signin', '/login')}
+            onNavigateCgpa={() => goToPreLogin('cgpa-calculator', '/cgpa-calculator')}
+            onNavigateGradePoints={() => goToPreLogin('grade-points', '/grade-points')}
+          />
+          <OfflineIndicator />
+        </>
+      );
+    }
+
+    if (preLoginPage === 'cgpa-calculator') {
+      return (
+        <>
+          <PublicCgpaCalculatorView
+            onNavigateWelcome={() => goToPreLogin('welcome', '/welcome')}
+            onNavigateLogin={() => goToPreLogin('signin', '/login')}
+            onNavigateAttendance={() => goToPreLogin('attendance-calculator', '/attendance-calculator')}
+            onNavigateGradePoints={() => goToPreLogin('grade-points', '/grade-points')}
+          />
+          <OfflineIndicator />
+        </>
+      );
+    }
+
+    if (preLoginPage === 'grade-points') {
+      return (
+        <>
+          <GradePointsReferenceView
+            onNavigateWelcome={() => goToPreLogin('welcome', '/welcome')}
+            onNavigateLogin={() => goToPreLogin('signin', '/login')}
+            onNavigateAttendance={() => goToPreLogin('attendance-calculator', '/attendance-calculator')}
+            onNavigateCgpa={() => goToPreLogin('cgpa-calculator', '/cgpa-calculator')}
+          />
+          <OfflineIndicator />
+        </>
+      );
+    }
+
     if (preLoginPage === 'welcome') {
       return (
-        <SistmateWelcomeView
-          standalone
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
-          onSignIn={() => {
-            setPreLoginPage('signin');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          onOpenPresentation={() => {
-            setPreLoginPage('presentation');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          onOpenGuide={() => {
-            setPreLoginPage('guide');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-        />
+        <>
+          <SistmateWelcomeView
+            standalone
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+            onSignIn={() => goToPreLogin('signin', '/login')}
+            onOpenPresentation={() => goToPreLogin('presentation', '/presentation')}
+            onOpenGuide={() => goToPreLogin('guide', '/live-guide')}
+            onOpenAttendanceCalculator={() => goToPreLogin('attendance-calculator', '/attendance-calculator')}
+            onOpenCgpaCalculator={() => goToPreLogin('cgpa-calculator', '/cgpa-calculator')}
+            onOpenGradePoints={() => goToPreLogin('grade-points', '/grade-points')}
+          />
+          <OfflineIndicator />
+        </>
       );
     }
 
     if (preLoginPage === 'presentation') {
       return (
-        <SistmatePresentationView
-          standalone
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
-          onSignIn={() => {
-            setPreLoginPage('signin');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          onBack={() => {
-            setPreLoginPage('welcome');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-        />
+        <>
+          <SistmatePresentationView
+            standalone
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+            onSignIn={() => goToPreLogin('signin', '/login')}
+            onBack={() => goToPreLogin('welcome', '/welcome')}
+          />
+          <OfflineIndicator />
+        </>
       );
     }
 
     if (preLoginPage === 'guide') {
       return (
-        <LiveLoginGuideView
-          standalone
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
-          onBack={() => setPreLoginPage('signin')}
-          onGoToLiveSignIn={() => {
-            setSignInInitialMode('live');
-            setPreLoginPage('signin');
-          }}
-        />
+        <>
+          <LiveLoginGuideView
+            standalone
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+            onBack={() => goToPreLogin('signin', '/login')}
+            onGoToLiveSignIn={() => {
+              setSignInInitialMode('live');
+              goToPreLogin('signin', '/login');
+            }}
+          />
+          <OfflineIndicator />
+        </>
       );
     }
 
     return (
-      <SignInView
-        theme={theme}
-        initialMode={signInInitialMode}
-        onToggleTheme={handleToggleTheme}
-        onOpenGuide={() => setPreLoginPage('guide')}
-        onBackToWelcome={() => setPreLoginPage('welcome')}
-        onOpenPresentation={() => setPreLoginPage('presentation')}
-        onSignedIn={(signedUser, warning) => {
-          setSignInInitialMode(undefined);
-          setPreLoginPage('welcome');
-          setUser(signedUser);
-          setAuthNotice(warning ?? null);
-          const requestedSection =
-            typeof window !== 'undefined'
-              ? resolveSectionFromPathname(window.location.pathname)
-              : null;
-          setActiveSection(requestedSection ?? 'overview');
-        }}
-      />
+      <>
+        <SignInView
+          theme={theme}
+          initialMode={signInInitialMode}
+          onToggleTheme={handleToggleTheme}
+          onOpenGuide={() => goToPreLogin('guide', '/live-guide')}
+          onBackToWelcome={() => goToPreLogin('welcome', '/welcome')}
+          onOpenPresentation={() => goToPreLogin('presentation', '/presentation')}
+          onSignedIn={(signedUser, warning) => {
+            setSignInInitialMode(undefined);
+            setPreLoginPage('welcome');
+            setUser(signedUser);
+            setAuthNotice(warning ?? null);
+            const requestedSection =
+              typeof window !== 'undefined'
+                ? resolveSectionFromPathname(window.location.pathname)
+                : null;
+            setActiveSection(requestedSection ?? 'overview');
+          }}
+        />
+        <OfflineIndicator />
+      </>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex overflow-x-clip">
       <Sidebar
         activeSection={activeSection}
         onSelect={setActiveSection}
@@ -942,7 +1028,7 @@ export default function App() {
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-24 lg:pb-8">
+        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-24 lg:pb-8">
           <div className="mx-auto max-w-6xl space-y-6">
             {erpAutoSyncStatus ? (
               <div
@@ -1081,6 +1167,42 @@ export default function App() {
               />
             ) : null}
 
+            {activeSection === 'lms' ? (
+              <LmsPortalView
+                user={user}
+                onSessionUpdated={(nextUser) => {
+                  skipNextAutoLoad.current = true;
+                  setUser(nextUser);
+                }}
+              />
+            ) : null}
+
+            {activeSection === 'fees' ? <FeesView /> : null}
+
+            {activeSection === 'attendance-calculator' ? (
+              <PublicAttendanceCalculatorView
+                isAuthenticated
+                onNavigateCgpa={() => setActiveSection('cgpa-calculator')}
+                onNavigateGradePoints={() => setActiveSection('grade-points')}
+              />
+            ) : null}
+
+            {activeSection === 'cgpa-calculator' ? (
+              <PublicCgpaCalculatorView
+                isAuthenticated
+                onNavigateAttendance={() => setActiveSection('attendance-calculator')}
+                onNavigateGradePoints={() => setActiveSection('grade-points')}
+              />
+            ) : null}
+
+            {activeSection === 'grade-points' ? (
+              <GradePointsReferenceView
+                isAuthenticated
+                onNavigateAttendance={() => setActiveSection('attendance-calculator')}
+                onNavigateCgpa={() => setActiveSection('cgpa-calculator')}
+              />
+            ) : null}
+
             {activeSection === 'deadlines' ? (
               <DeadlinesView
                 section={deadlines}
@@ -1136,6 +1258,9 @@ export default function App() {
                 onSignIn={() => setActiveSection('sync')}
                 onOpenPresentation={() => setActiveSection('presentation')}
                 onOpenGuide={() => setActiveSection('live-guide')}
+                onOpenAttendanceCalculator={() => setActiveSection('attendance-calculator')}
+                onOpenCgpaCalculator={() => setActiveSection('cgpa-calculator')}
+                onOpenGradePoints={() => setActiveSection('grade-points')}
               />
             ) : null}
 
@@ -1184,6 +1309,8 @@ export default function App() {
         deadlines={deadlineList}
         notifications={notificationList}
       />
+
+      <OfflineIndicator />
     </div>
   );
 }

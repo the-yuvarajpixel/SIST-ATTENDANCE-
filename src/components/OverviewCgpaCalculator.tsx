@@ -591,7 +591,7 @@ export function OverviewCgpaCalculator({
               </div>
             </div>
           ) : activeSemester ? (
-            <div className="flex-1 flex flex-col">
+            <div className="flex-1 flex flex-col min-w-0">
               {/* Active Semester Sub-header & Input Mode Switch */}
               <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-xs">
@@ -654,8 +654,8 @@ export function OverviewCgpaCalculator({
               </div>
 
               {activeSemester.inputMode === 'courses' ? (
-                <div className="flex-1 flex flex-col">
-                  <div className="overflow-x-auto">
+                <div className="flex-1 flex flex-col min-w-0">
+                  <div className="overflow-x-auto max-w-full">
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">

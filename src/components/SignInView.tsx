@@ -455,8 +455,8 @@ export function SignInView({
               <span>Welcome</span>
             </button>
           ) : null}
-          <span className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 truncate">
-            SIST-attendance · SIST Student Portal
+          <span className="font-display text-xl font-bold tracking-wide text-slate-900 dark:text-slate-50 truncate">
+            SIST Student Portal
           </span>
         </div>
         <div className="flex items-center gap-2 shrink-0">

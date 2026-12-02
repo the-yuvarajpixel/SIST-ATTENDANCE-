@@ -25,6 +25,7 @@ import {
   countWords,
 } from '../core/sistmateContent';
 import { CREATOR_INSTAGRAM_URL } from './AppFooter';
+import { PWAInstallButton } from './PWAInstallButton';
 
 import CAMPUS_STUDENT_IMG from '../assets/images/campus_student_phone_1795801780198.jpg';
 import LIBRARY_STUDY_IMG from '../assets/images/library_study_notes_1795801778224.jpg';
@@ -37,6 +38,9 @@ interface SistmateWelcomeViewProps {
   onSignIn: () => void;
   onOpenPresentation: () => void;
   onOpenGuide: () => void;
+  onOpenAttendanceCalculator?: () => void;
+  onOpenCgpaCalculator?: () => void;
+  onOpenGradePoints?: () => void;
 }
 
 type PhonePreviewTab = 'home' | 'attendance' | 'results';
@@ -49,6 +53,9 @@ export function SistmateWelcomeView({
   onSignIn,
   onOpenPresentation,
   onOpenGuide,
+  onOpenAttendanceCalculator,
+  onOpenCgpaCalculator,
+  onOpenGradePoints,
 }: SistmateWelcomeViewProps) {
   const [phoneTab, setPhoneTab] = useState<PhonePreviewTab>('home');
   const [attendedHours, setAttendedHours] = useState(42);
@@ -116,18 +123,45 @@ export function SistmateWelcomeView({
       {/* 1. Header — Strict 3-Zone Top Bar Contract */}
       {standalone ? (
         <header className="sticky top-0 z-30 h-16 border-b border-[#DCE5DF] dark:border-slate-800 bg-[#F3F6F4]/95 dark:bg-slate-950/95 backdrop-blur-md">
-          <div className="mx-auto max-w-6xl h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+          <div className="mx-auto max-w-6xl h-full px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-8">
             <a
               href="#top"
-              className="font-display text-lg font-bold tracking-tight text-[#0F2421] dark:text-slate-50 whitespace-nowrap shrink-0"
+              className="font-display text-xl sm:text-2xl font-bold tracking-wide text-[#0F2421] dark:text-slate-50 whitespace-nowrap shrink-0"
             >
-              SIST-attendance
+              SIST Student Portal
             </a>
 
             <nav
               aria-label="Primary navigation"
-              className="hidden md:flex items-center gap-6 text-sm font-medium text-[#354E48] dark:text-slate-300"
+              className="hidden md:flex items-center gap-5 text-sm font-medium text-[#354E48] dark:text-slate-300"
             >
+              {onOpenAttendanceCalculator ? (
+                <button
+                  type="button"
+                  onClick={onOpenAttendanceCalculator}
+                  className="hover:text-[#0F2421] dark:hover:text-white hover:underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  80% Calculator
+                </button>
+              ) : null}
+              {onOpenCgpaCalculator ? (
+                <button
+                  type="button"
+                  onClick={onOpenCgpaCalculator}
+                  className="hover:text-[#0F2421] dark:hover:text-white hover:underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  CGPA Calculator
+                </button>
+              ) : null}
+              {onOpenGradePoints ? (
+                <button
+                  type="button"
+                  onClick={onOpenGradePoints}
+                  className="hover:text-[#0F2421] dark:hover:text-white hover:underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Grade Points
+                </button>
+              ) : null}
               <a
                 href="#features"
                 className="hover:text-[#0F2421] dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
@@ -144,30 +178,22 @@ export function SistmateWelcomeView({
                 href="#questions"
                 className="hover:text-[#0F2421] dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
               >
-                Questions
-              </a>
-              <button
-                type="button"
-                onClick={onOpenPresentation}
-                className="hover:text-[#0F2421] dark:hover:text-white hover:underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                Presentation
-              </button>
-              <a
-                href="#overview"
-                className="hover:text-[#0F2421] dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-              >
-                Overview
+                FAQ
               </a>
             </nav>
 
-            <button
-              type="button"
-              onClick={onSignIn}
-              className="inline-flex items-center rounded-lg bg-[#134E44] hover:bg-[#0E3C34] dark:bg-emerald-600 dark:hover:bg-emerald-500 px-4 py-2 text-xs font-medium text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Sign in
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="hidden sm:block">
+                <PWAInstallButton compact />
+              </div>
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="inline-flex items-center rounded-lg bg-[#134E44] hover:bg-[#0E3C34] dark:bg-emerald-600 dark:hover:bg-emerald-500 px-4 py-2 text-xs font-medium text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Sign in
+              </button>
+            </div>
           </div>
         </header>
       ) : null}
@@ -180,36 +206,61 @@ export function SistmateWelcomeView({
               <p className="text-xs font-medium text-[#134E44] dark:text-emerald-400">
                 Read-only student companion for Sathyabama
               </p>
-              <h1 className="font-display text-[clamp(2.25rem,4.2vw,3.5rem)] font-bold tracking-tight text-[#0F2421] dark:text-slate-50 leading-[1.08] [text-wrap:balance]">
+              <h1 className="font-display text-[clamp(2.6rem,4.6vw,4.1rem)] font-bold tracking-wide text-[#0F2421] dark:text-slate-50 leading-[1.02] [text-wrap:balance]">
                 Know where you stand before the next class
               </h1>
               <p className="text-base sm:text-lg text-[#354E48] dark:text-slate-300 leading-relaxed max-w-xl">
-                SIST-attendance brings your Sathyabama attendance, weekly timetable, semester results, CGPA planner, and LMS course work into one calm, student-first view.
+                SIST Student Portal brings your Sathyabama 80% attendance, CAE marks, weekly timetable, credit-weighted CGPA planner, and Moodle LMS materials into one calm, student-first view.
               </p>
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={onSignIn}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#134E44] hover:bg-[#0E3C34] dark:bg-emerald-600 dark:hover:bg-emerald-500 px-6 py-3 text-sm font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <span>Sign in</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-                <a
-                  href="#getting-started"
-                  className="inline-flex items-center rounded-lg border border-[#C6D4CC] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-[#EDF2EE] dark:hover:bg-slate-800 px-5 py-3 text-sm font-medium text-[#0F2421] dark:text-slate-100 transition-colors whitespace-nowrap"
-                >
-                  Get started
-                </a>
-                <button
-                  type="button"
-                  onClick={onOpenPresentation}
-                  className="inline-flex items-center gap-1.5 px-2 py-2 text-sm font-medium text-[#134E44] dark:text-emerald-400 hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
-                >
-                  <Presentation className="h-4 w-4" aria-hidden="true" />
-                  <span>View 8-slide deck</span>
-                </button>
+              <div className="space-y-3 pt-1">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={onSignIn}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#134E44] hover:bg-[#0E3C34] dark:bg-emerald-600 dark:hover:bg-emerald-500 px-6 py-3 text-sm font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Sign in</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <a
+                    href="#getting-started"
+                    className="inline-flex items-center rounded-lg border border-[#C6D4CC] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-[#EDF2EE] dark:hover:bg-slate-800 px-5 py-3 text-sm font-medium text-[#0F2421] dark:text-slate-100 transition-colors whitespace-nowrap"
+                  >
+                    Get started
+                  </a>
+                </div>
+                {onOpenAttendanceCalculator || onOpenCgpaCalculator || onOpenGradePoints ? (
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm font-medium text-[#134E44] dark:text-emerald-400">
+                    {onOpenAttendanceCalculator ? (
+                      <button
+                        type="button"
+                        onClick={onOpenAttendanceCalculator}
+                        className="hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                      >
+                        80% Attendance Calculator
+                      </button>
+                    ) : null}
+                    {onOpenCgpaCalculator ? (
+                      <button
+                        type="button"
+                        onClick={onOpenCgpaCalculator}
+                        className="hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                      >
+                        CGPA Calculator
+                      </button>
+                    ) : null}
+                    {onOpenGradePoints ? (
+                      <button
+                        type="button"
+                        onClick={onOpenGradePoints}
+                        className="hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                      >
+                        Grade Points
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
 
               <p className="text-xs text-[#4A635D] dark:text-slate-400">
@@ -898,7 +949,7 @@ export function SistmateWelcomeView({
                 You decide what is kept
               </h2>
               <p className="text-sm text-[#354E48] dark:text-slate-300 leading-relaxed">
-                SIST-attendance is strictly read-only. It only reads your own ERP and LMS data when you open it.
+                SIST Student Portal is strictly read-only. It only reads your own ERP and LMS data when you open it.
               </p>
             </div>
 
@@ -993,14 +1044,14 @@ export function SistmateWelcomeView({
                   Summary &amp; Audience Overviews
                 </p>
                 <h2 className="font-display text-2xl font-bold tracking-tight text-[#0F2421] dark:text-slate-50">
-                  Shareable factual overview of SIST-attendance
+                  Shareable factual overview of SIST Student Portal
                 </h2>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 max-w-full">
                 <div
                   role="tablist"
-                  aria-label="SIST-attendance overview audience"
+                  aria-label="SIST Student Portal overview audience"
                   className="flex flex-wrap max-w-full rounded-lg bg-[#E6EDE8] dark:bg-slate-800 p-1 gap-1"
                 >
                   {(
@@ -1157,8 +1208,8 @@ export function SistmateWelcomeView({
         <footer className="border-t border-[#DCE5DF] dark:border-slate-800 bg-white dark:bg-slate-900/70">
           <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 text-xs text-[#4A635D] dark:text-slate-400">
             <div className="space-y-1">
-              <p className="font-display text-sm font-bold text-[#0F2421] dark:text-slate-100">
-                SIST-attendance
+              <p className="font-display text-base font-bold tracking-wide text-[#0F2421] dark:text-slate-100">
+                SIST Student Portal
               </p>
               <p>{SISTMATE_DISCLAIMER}</p>
             </div>

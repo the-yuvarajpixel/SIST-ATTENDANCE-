@@ -139,6 +139,7 @@ export function toPublicUser(session: StoredSession): SessionUser {
     erpRole: session.erpRole ?? 'student',
     erpTokenPresent: Boolean(session.erpToken),
     lmsTokenPresent: Boolean(session.lmsToken),
+    lmsConnected: Boolean(session.lmsToken),
     expiresAt: new Date(session.exp).toISOString(),
   };
 }

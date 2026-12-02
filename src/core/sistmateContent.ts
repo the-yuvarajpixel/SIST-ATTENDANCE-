@@ -1,5 +1,5 @@
 export const SISTMATE_DISCLAIMER =
-  'SIST-attendance is an independent project and is not affiliated with Sathyabama or its ERP.';
+  'SIST Student Portal is an independent project and is not affiliated with Sathyabama or its ERP.';
 
 export const SISTMATE_PROMISE = 'Know where you stand before the next class.';
 

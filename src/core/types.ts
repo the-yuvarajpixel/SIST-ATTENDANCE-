@@ -8,13 +8,73 @@ export type NavSection =
   | 'timetable'
   | 'marks'
   | 'results'
+  | 'lms'
+  | 'fees'
   | 'deadlines'
   | 'notifications'
   | 'sync'
   | 'live-guide'
   | 'welcome'
   | 'presentation'
+  | 'attendance-calculator'
+  | 'cgpa-calculator'
+  | 'grade-points'
   | 'setup';
+
+export interface LmsStudyResource {
+  id: string;
+  courseCode: string;
+  courseName: string;
+  unitNumber: number;
+  unitTitle: string;
+  fileName: string;
+  fileType: 'PDF' | 'PPTX' | 'DOCX' | 'LINK';
+  fileSizeLabel?: string;
+  downloadPath: string;
+  updatedAt: string;
+}
+
+export interface LmsCourseUnit {
+  unitNumber: number;
+  title: string;
+  topics: string[];
+  resources: LmsStudyResource[];
+}
+
+export interface LmsCourseItem {
+  id: string;
+  courseCode: string;
+  courseName: string;
+  instructor: string;
+  semester: number;
+  units: LmsCourseUnit[];
+}
+
+export type LmsAssignmentStatus = 'pending' | 'submitted' | 'overdue' | 'graded';
+
+export interface LmsAssignmentItem {
+  id: string;
+  title: string;
+  courseCode: string;
+  courseName: string;
+  dueAt: string;
+  status: LmsAssignmentStatus;
+  gradeLabel?: string;
+  maxPoints?: number;
+  notes?: string;
+}
+
+export interface FeeRecord {
+  id: string;
+  description: string;
+  academicTerm: string;
+  amountInr: number;
+  paidInr: number;
+  outstandingInr: number;
+  status: 'Paid' | 'Pending' | 'Partially Paid';
+  dueDate: string;
+  receiptRef?: string;
+}
 
 export interface StudentProfile {
   registerNumber: string;
@@ -223,6 +283,7 @@ export interface SessionUser {
   erpRole?: ErpUserRole;
   erpTokenPresent: boolean;
   lmsTokenPresent: boolean;
+  lmsConnected?: boolean;
   expiresAt: string;
 }
 

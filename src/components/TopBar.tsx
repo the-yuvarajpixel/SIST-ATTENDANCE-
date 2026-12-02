@@ -1,19 +1,25 @@
 import { Menu, Moon, RefreshCw, Search, Sun } from 'lucide-react';
 import type { NavSection } from '../core/types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 const SECTION_TITLES: Record<NavSection, string> = {
   overview: 'Overview',
   attendance: 'Attendance',
   'attendance-trends': '30-Day Daily Attendance Trends',
   timetable: 'Timetable',
-  marks: 'Marks (CAE)',
+  marks: 'Marks (CAE & Predictor)',
   results: 'CGPA Planner & Results',
+  lms: 'LMS Courses & Materials',
+  fees: 'Fees (Read-Only)',
+  'attendance-calculator': '80% Attendance Calculator',
+  'cgpa-calculator': 'CGPA Calculator',
+  'grade-points': 'Grade Points Reference',
   deadlines: 'Deadlines',
   notifications: 'Notifications',
   sync: 'Sync LMS & ERP',
   'live-guide': 'Live Login Guide',
-  welcome: 'SIST-attendance Welcome',
-  presentation: 'SIST-attendance 8-Slide Deck',
+  welcome: 'Welcome Page',
+  presentation: 'SIST Portal 8-Slide Deck',
   setup: 'Setup & Health',
 };
 
@@ -64,6 +70,9 @@ export function TopBar({
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
+        <div className="hidden xl:block">
+          <PWAInstallButton compact />
+        </div>
         <button
           type="button"
           onClick={onOpenCommandPalette}

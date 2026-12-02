@@ -664,8 +664,8 @@ export function AttendanceView({
                   Attendance Calculator
                 </h2>
                 {hasSimulations ? (
-                  <span className="font-mono text-xs font-semibold text-blue-700 dark:text-blue-400">
-                    · What-If Active
+                  <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-xs font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300">
+                    What-If Preview Active (Actual ERP record unchanged)
                   </span>
                 ) : null}
               </div>
@@ -1041,48 +1041,58 @@ export function AttendanceView({
                   <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                   {todayHourWiseLog.notMarkedCount} Not Marked
                 </span>
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  disabled={section.loading}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3 w-3 ${section.loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                  Check Again
+                </button>
               </div>
             </div>
 
-            {/* Periods 1–6 Compact Status Strip */}
+            {/* Dynamic Available Periods Strip (actual ERP/timetable periods) */}
             <div
-              aria-label="Today's periods 1 to 6 hour-wise status strip"
+              aria-label="Today's available periods hour-wise status strip"
               className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 flex flex-wrap items-center justify-between gap-3"
             >
               <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Periods 1–6 Strip
+                Available Periods ({todayHourWiseLog.periods.length})
               </span>
-              <div className="grid grid-cols-6 gap-1.5 sm:gap-2">
-                {[1, 2, 3, 4, 5, 6].map((slotNum) => {
-                  const period = todayHourWiseLog.periods[slotNum - 1];
-                  const mark =
-                    period?.status === 'present'
-                      ? 'P'
-                      : period?.status === 'absent'
-                        ? 'A'
-                        : '—';
-                  const cellClass =
-                    mark === 'P'
-                      ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-400'
-                      : mark === 'A'
-                        ? 'border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-400'
-                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-400 dark:text-slate-500';
-                  return (
-                    <div
-                      key={slotNum}
-                      title={
-                        period
-                          ? `Period ${slotNum}: ${period.courseCode} (${period.status})`
-                          : `Period ${slotNum}: Not scheduled / Not marked`
-                      }
-                      className={`rounded-md border px-2 py-1 text-center font-mono text-xs font-bold tabular-nums min-w-[38px] ${cellClass}`}
-                    >
-                      <span className="block text-[9px] font-medium opacity-70">P{slotNum}</span>
-                      <span>{mark}</span>
-                    </div>
-                  );
-                })}
-              </div>
+              {todayHourWiseLog.periods.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5 sm:gap-2">
+                  {todayHourWiseLog.periods.map((period) => {
+                    const mark =
+                      period.status === 'present'
+                        ? 'P'
+                        : period.status === 'absent'
+                          ? 'A'
+                          : '—';
+                    const cellClass =
+                      mark === 'P'
+                        ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-400'
+                        : mark === 'A'
+                          ? 'border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-400'
+                          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-400 dark:text-slate-500';
+                    return (
+                      <div
+                        key={period.id}
+                        title={`Period ${period.periodNumber}: ${period.courseCode} (${period.status})`}
+                        className={`rounded-md border px-2 py-1 text-center font-mono text-xs font-bold tabular-nums min-w-[38px] ${cellClass}`}
+                      >
+                        <span className="block text-[9px] font-medium opacity-70">
+                          P{period.periodNumber}
+                        </span>
+                        <span>{mark}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <span className="text-xs text-slate-400 dark:text-slate-500">No periods scheduled</span>
+              )}
             </div>
 
             {todayHourWiseLog.periods.length === 0 ? (
@@ -1091,7 +1101,7 @@ export function AttendanceView({
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:gap-px bg-slate-200 dark:bg-slate-800">
-                {todayHourWiseLog.periods.slice(0, 6).map((period) => {
+                {todayHourWiseLog.periods.map((period) => {
                   const statusColor =
                     period.status === 'present'
                       ? 'text-emerald-700 dark:text-emerald-400'

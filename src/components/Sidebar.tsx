@@ -1,7 +1,9 @@
 import {
   Activity,
+  Award,
   Bell,
   BookOpen,
+  Calculator,
   CalendarClock,
   CheckSquare,
   ClipboardList,
@@ -11,6 +13,7 @@ import {
   LineChart,
   LogOut,
   Presentation,
+  Receipt,
   RefreshCw,
   TrendingUp,
   X,
@@ -45,6 +48,16 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'timetable', label: 'Timetable', icon: CalendarClock },
       { id: 'marks', label: 'Marks (CAE)', icon: ClipboardList },
       { id: 'results', label: 'CGPA Planner', icon: TrendingUp },
+      { id: 'lms', label: 'LMS Courses', icon: BookOpen },
+      { id: 'fees', label: 'Fees (Read-Only)', icon: Receipt },
+    ],
+  },
+  {
+    heading: 'Calculators & Rules',
+    items: [
+      { id: 'attendance-calculator', label: '80% Calculator', icon: Calculator },
+      { id: 'cgpa-calculator', label: 'CGPA Calculator', icon: TrendingUp },
+      { id: 'grade-points', label: 'Grade Points Scale', icon: Award },
     ],
   },
   {

@@ -137,6 +137,10 @@ function clampMark(value: number | null | undefined, max: number): number | null
   return Math.min(max, Math.max(0, value));
 }
 
+function roundClean(value: number): number {
+  return Math.round(value * 10000) / 10000;
+}
+
 export function formatMarkValue(value: number | null, max?: number, decimals = 1): string {
   if (value === null || !Number.isFinite(value)) return 'Not Published';
   const rounded = Number.isInteger(value)
@@ -203,9 +207,9 @@ export function calculateTheoryMarks(input: TheoryMarksInput): CalculatedMarksBr
   const eseRaw = clampMark(input.eseMarks, THEORY_MAX.eseRaw);
   const preScaled = clampMark(input.erpInternalMarks, THEORY_MAX.internal);
 
-  const cae1Converted = cae1 !== null ? cae1 * 0.4 : null;
-  const cae2Converted = cae2 !== null ? cae2 * 0.4 : null;
-  const assignmentConverted = assignment !== null ? assignment * 0.1 : null;
+  const cae1Converted = cae1 !== null ? roundClean(cae1 * 0.4) : null;
+  const cae2Converted = cae2 !== null ? roundClean(cae2 * 0.4) : null;
+  const assignmentConverted = assignment !== null ? roundClean(assignment * 0.1) : null;
 
   let internalMarks: number | null = null;
   let internalComplete = false;
@@ -213,7 +217,7 @@ export function calculateTheoryMarks(input: TheoryMarksInput): CalculatedMarksBr
 
   if (input.erpPreScaledInternal && preScaled !== null) {
     // Use pre-scaled ERP internal marks directly without converting a second time
-    internalMarks = preScaled;
+    internalMarks = roundClean(preScaled);
     internalComplete = true;
     usedPreScaledInternal = true;
   } else if (
@@ -221,17 +225,17 @@ export function calculateTheoryMarks(input: TheoryMarksInput): CalculatedMarksBr
     cae2Converted !== null &&
     assignmentConverted !== null
   ) {
-    internalMarks = cae1Converted + cae2Converted + assignmentConverted;
+    internalMarks = roundClean(cae1Converted + cae2Converted + assignmentConverted);
     internalComplete = true;
   } else if (preScaled !== null && cae1 === null && cae2 === null && assignment === null) {
-    internalMarks = preScaled;
+    internalMarks = roundClean(preScaled);
     internalComplete = true;
     usedPreScaledInternal = true;
   }
 
-  const externalMarks = eseRaw !== null ? eseRaw * 0.5 : null;
+  const externalMarks = eseRaw !== null ? roundClean(eseRaw * 0.5) : null;
   const finalComplete = internalMarks !== null && externalMarks !== null && eseRaw !== null;
-  const totalMarks = finalComplete ? internalMarks! + externalMarks! : null;
+  const totalMarks = finalComplete ? roundClean(internalMarks! + externalMarks!) : null;
 
   let predictedGrade: SistGradeLetter | null = null;
   let predictedGradePoints: number | null = null;
@@ -298,28 +302,28 @@ export function calculatePracticalMarks(input: PracticalMarksInput): CalculatedM
   const esePractical = clampMark(input.endSemesterPractical, PRACTICAL_MAX.endSemPractical);
   const preScaled = clampMark(input.erpInternalMarks, PRACTICAL_MAX.internal);
 
-  const modelConverted = modelRaw !== null ? modelRaw * 0.4 : null;
+  const modelConverted = modelRaw !== null ? roundClean(modelRaw * 0.4) : null;
 
   let internalMarks: number | null = null;
   let internalComplete = false;
   let usedPreScaledInternal = false;
 
   if (input.erpPreScaledInternal && preScaled !== null) {
-    internalMarks = preScaled;
+    internalMarks = roundClean(preScaled);
     internalComplete = true;
     usedPreScaledInternal = true;
   } else if (ca !== null && modelConverted !== null) {
-    internalMarks = ca + modelConverted;
+    internalMarks = roundClean(ca + modelConverted);
     internalComplete = true;
   } else if (preScaled !== null && ca === null && modelRaw === null) {
-    internalMarks = preScaled;
+    internalMarks = roundClean(preScaled);
     internalComplete = true;
     usedPreScaledInternal = true;
   }
 
-  const externalMarks = esePractical;
+  const externalMarks = esePractical !== null ? roundClean(esePractical) : null;
   const finalComplete = internalMarks !== null && externalMarks !== null;
-  const totalMarks = finalComplete ? internalMarks! + externalMarks! : null;
+  const totalMarks = finalComplete ? roundClean(internalMarks! + externalMarks!) : null;
 
   let predictedGrade: SistGradeLetter | null = null;
   let predictedGradePoints: number | null = null;

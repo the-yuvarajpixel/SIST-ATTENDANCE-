@@ -35,7 +35,7 @@ import {
 import type { CaeStanding, NavSection, ResultsPayload, SessionUser, SubjectCaeMark } from '../core/types';
 import type { CaeUploadResponse, ErpDirectCaeAuthInput } from '../lib/api';
 import { CaeUploadPanel } from './CaeUploadPanel';
-import { MarksCgpaEnginePanel } from './MarksCgpaEnginePanel';
+import { SistMarksCalculatorPanel } from './SistMarksCalculatorPanel';
 import type { SectionState } from './OverviewView';
 import { SectionError, SectionSkeleton, StaleBanner } from './SectionNotice';
 
@@ -643,12 +643,9 @@ export function MarksView({
         </div>
       </section>
 
-      <MarksCgpaEnginePanel
-        payload={payload}
+      <SistMarksCalculatorPanel
+        results={payload}
         isLiveMode={user.mode === 'live'}
-        erpTokenPresent={user.erpTokenPresent}
-        pullingFromErp={pullingDirectErp}
-        onPullFromErp={() => void handleDirectErpCaeUpdate()}
       />
 
       {directErpNotice ? (
