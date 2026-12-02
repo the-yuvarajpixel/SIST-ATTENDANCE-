@@ -99,7 +99,7 @@ export async function authenticateErp(input: ErpAuthRequest): Promise<ErpAuthRes
 
   if (requestedMode === 'live') {
     if (!erpToken && !rawPassword) {
-      fieldErrors.password = 'Enter your Sathyabama ERP password or paste a verified ERP Access-Token.';
+      fieldErrors.password = 'Enter your Sathyabama ERP password.';
     }
     if (rawPassword.length > 256) {
       fieldErrors.password = 'Password exceeds maximum allowed length.';

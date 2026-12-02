@@ -112,6 +112,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
+      'X-Requested-With': 'fetch',
       ...(init?.headers ?? {}),
     },
   });

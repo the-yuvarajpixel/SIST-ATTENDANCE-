@@ -54,7 +54,7 @@ export async function authenticateLms(
 
   const fieldErrors: Record<string, string> = {};
   if (!lmsToken && !password) {
-    fieldErrors.password = 'Enter your Moodle LMS password or paste your Moodle web-service token.';
+    fieldErrors.password = 'Enter your Moodle LMS password.';
   }
   if (!lmsToken && (!username || username.length > 150)) {
     fieldErrors.username = 'Enter a valid Moodle LMS username.';

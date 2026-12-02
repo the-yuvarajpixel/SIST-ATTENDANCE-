@@ -388,8 +388,8 @@ export function createApp() {
 
     if (mode === 'live') {
       if (!usingErpCreds && !usingMoodleCreds && !erpToken && !lmsToken) {
-        fieldErrors.lmsPassword =
-          'Enter your ERP and/or Moodle LMS username and password, or switch to Paste Tokens.';
+        fieldErrors.erpPassword =
+          'Enter your College ERP register number and password (and optionally your Moodle LMS password) to sign in.';
       }
       if (usingErpCreds) {
         const effectiveErpUser = erpUsername || registerNumber;
@@ -466,7 +466,7 @@ export function createApp() {
             ) {
               // Keep the verified Moodle LMS live session if ERP requests an interactive OTP or browser challenge.
               partialWarning =
-                'Moodle LMS connected and synced! College ERP requested additional verification — open Sync LMS & ERP to retry automatic login or paste an Access-Token fallback.';
+                'Moodle LMS connected and synced! College ERP requested additional verification on erp.sathyabama.ac.in — retry signing in with your ERP password from Attendance or Sync ERP & LMS.';
             } else {
               throw erpErr;
             }
@@ -597,7 +597,7 @@ export function createApp() {
           : 'ID must be 4–20 letters, digits, hyphens, or underscores without spaces.';
     }
     if (!incomingErpToken && !usingErpCreds && !incomingLmsToken && !usingMoodleCreds) {
-      fieldErrors.lmsToken = 'Provide Moodle LMS or College ERP credentials/tokens to connect.';
+      fieldErrors.erpPassword = 'Enter your College ERP or Moodle LMS password to connect.';
     }
     if (usingErpCreds) {
       const effectiveErpUser = erpUsername || nextRegRaw;
@@ -666,7 +666,7 @@ export function createApp() {
             erpErr.code === 'erp_browser_login_required'
           ) {
             partialWarning =
-              'Moodle LMS connected! College ERP requested additional verification — retry automatic login or paste an Access-Token fallback below.';
+              'Moodle LMS connected! College ERP requested additional verification on erp.sathyabama.ac.in — retry signing in with your ERP password below.';
           } else {
             throw erpErr;
           }
@@ -927,9 +927,9 @@ export function createApp() {
         status: !moodleConnected ? 'disconnected' : moodleHasSynced ? 'synced' : 'error',
         message:
           session.mode === 'mock'
-            ? 'Sample Moodle LMS data refreshed. Connect your Sathyabama Moodle account below for live sync.'
+            ? 'Sample Moodle LMS data refreshed. Sign in with your Sathyabama Moodle username and password below for live sync.'
             : !moodleConnected
-              ? 'Not connected yet. Sign in with your Moodle LMS credentials or web-service token below.'
+              ? 'Not connected yet. Sign in with your Sathyabama Moodle LMS username and password below.'
               : moodleHasSynced
                 ? `Synced Moodle LMS deadlines & notifications from ${lmsHost}.`
                 : lmsFirstError?.message ?? `Unable to sync Moodle LMS (${lmsHost}).`,
@@ -943,9 +943,9 @@ export function createApp() {
           session.mode === 'mock'
             ? simulatedErpOutage.has(userHash)
               ? 'Simulated ERP outage is active — ERP sections fell back to cached copy.'
-              : 'Sample College ERP data refreshed. Paste your ERP Access-Token below for live sync.'
+              : 'Sample College ERP data refreshed. Sign in with your Sathyabama register number and ERP password below for live sync.'
             : !erpConnected
-              ? 'Not connected yet. Paste your ERP Access-Token from erp.sathyabama.ac.in to sync attendance, timetable, and CGPA.'
+              ? 'Not connected yet. Sign in with your Sathyabama register number and ERP password below to sync attendance, timetable, and CGPA.'
               : erpHasSynced && !simulatedErpOutage.has(userHash)
                 ? `Synced attendance, timetable, and results from ${erpHost}.`
                 : erpFirstError?.message ?? `Unable to sync College ERP (${erpHost}).`,
@@ -1232,7 +1232,7 @@ export function createApp() {
             return;
           }
           if (!erpPassword) {
-            res.status(400).json({ error: 'Enter your College ERP password or paste an ERP Access-Token.' });
+            res.status(400).json({ error: 'Enter your College ERP password.' });
             return;
           }
           if (erpPassword.length > 256) {
@@ -1298,7 +1298,7 @@ export function createApp() {
         if (activeSession.mode !== 'live' || !activeSession.erpToken) {
           res.status(400).json({
             error:
-              'Connect your College ERP account (enter your ERP credentials or Access-Token) to pull CAE marks directly from erp.sathyabama.ac.in.',
+              'Connect your College ERP account with your register number and ERP password to pull CAE marks directly from erp.sathyabama.ac.in.',
           });
           return;
         }

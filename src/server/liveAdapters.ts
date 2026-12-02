@@ -320,13 +320,13 @@ async function requestErpJson(
   if (res.status === 401 || res.status === 403) {
     throw new LiveUpstreamError(
       401,
-      `College ERP rejected the session token (HTTP ${res.status}). Sign in again at ${config.erpHost} and paste a fresh Access-Token.`,
-      { field: 'erpToken' }
+      `College ERP session expired or was rejected (HTTP ${res.status}). Sign in again with your Sathyabama register number and ERP password.`,
+      { field: 'erpPassword' }
     );
   }
   if (!res.ok) {
     throw new LiveUpstreamError(502, `College ERP returned HTTP ${res.status} for ${pathSuffix}.`, {
-      field: 'erpToken',
+      field: 'erpPassword',
     });
   }
 
@@ -337,8 +337,8 @@ async function requestErpJson(
     if (failedStatus && /unauthori|expired|invalid token|jwt|not authenticated|forbidden/i.test(msg)) {
       throw new LiveUpstreamError(
         401,
-        `College ERP session expired (${msg}). Sign in again at ${config.erpHost} and paste a fresh Access-Token.`,
-        { field: 'erpToken' }
+        `College ERP session expired (${msg}). Sign in again with your Sathyabama register number and ERP password.`,
+        { field: 'erpPassword' }
       );
     }
   }
@@ -707,7 +707,7 @@ export async function exchangeErpCredentialsForToken(
     );
   }
 
-  const browserLoginMessage = `College ERP (${config.erpHost}) requires Cloudflare browser verification on its login screen. Sign in once on ${config.erpHost}, copy your Access-Token with the 1-line command below, and click Paste & Auto-Sync — this website will verify it once and keep all ERP data synced automatically.`;
+  const browserLoginMessage = `College ERP (${config.erpHost}) requires interactive verification (Cloudflare/CAPTCHA) on its login screen and declined automated server sign-in. Wait a moment and retry with your register number and ERP password, or switch to Demo Mode to explore all features.`;
 
   const parsed = await readBoundedJson(res, 'College ERP').catch((err) => {
     if (!res.ok) {
@@ -719,7 +719,7 @@ export async function exchangeErpCredentialsForToken(
       }
       throw new LiveUpstreamError(
         res.status === 401 ? 401 : 502,
-        `College ERP login returned HTTP ${res.status}. Check your credentials or paste your Access-Token.`,
+        `College ERP login returned HTTP ${res.status}. Double-check your register number and ERP password and try again.`,
         {
           code: res.status === 401 ? undefined : 'erp_browser_login_required',
           field: 'erpPassword',
@@ -745,31 +745,37 @@ export async function exchangeErpCredentialsForToken(
     const headerToken =
       res.headers.get('access-token') ||
       res.headers.get('Access-Token') ||
+      res.headers.get('token') ||
+      res.headers.get('Token') ||
       (res.headers.get('authorization')?.replace(/^bearer\s+/i, '').trim() ?? null);
 
+    // Extract session cookie pair if ERP establishes a cookie-based session instead of returning a JSON JWT
+    const rawSetCookie = res.headers.get('set-cookie');
+    const sessionCookieToken = rawSetCookie
+      ? rawSetCookie
+          .split(/,(?=\s*[A-Za-z0-9_.-]+=)/)
+          .map((part) => part.split(';')[0]?.trim())
+          .filter((kv): kv is string => Boolean(kv && kv.includes('=') && !kv.endsWith('=')))
+          .join('; ')
+      : null;
+
+    const pickStringToken = (obj: Record<string, unknown> | null): string | null => {
+      if (!obj) return null;
+      for (const key of ['accessToken', 'AccessToken', 'token', 'Token', 'access_token', 'jwtToken', 'authToken']) {
+        const val = obj[key];
+        if (typeof val === 'string' && val.trim().length >= 8) {
+          return val.trim();
+        }
+      }
+      return null;
+    };
+
     const rawToken =
-      (loginObj &&
-        (typeof loginObj.accessToken === 'string'
-          ? loginObj.accessToken
-          : typeof loginObj.token === 'string'
-            ? loginObj.token
-            : typeof loginObj.access_token === 'string'
-              ? loginObj.access_token
-              : null)) ||
-      (responseData &&
-        (typeof responseData.accessToken === 'string'
-          ? responseData.accessToken
-          : typeof responseData.token === 'string'
-            ? responseData.token
-            : null)) ||
-      (typeof rec.accessToken === 'string'
-        ? rec.accessToken
-        : typeof rec.token === 'string'
-          ? rec.token
-          : typeof rec.access_token === 'string'
-            ? rec.access_token
-            : null) ||
-      (headerToken && headerToken.trim().length >= 8 ? headerToken.trim() : null);
+      pickStringToken(loginObj) ||
+      pickStringToken(responseData) ||
+      pickStringToken(rec) ||
+      (headerToken && headerToken.trim().length >= 8 ? headerToken.trim() : null) ||
+      (sessionCookieToken && sessionCookieToken.length >= 8 ? sessionCookieToken : null);
 
     const statusOk = rec.status === undefined || rec.status === 1 || rec.status === true || rec.status === '1';
 
@@ -811,7 +817,7 @@ export async function exchangeErpCredentialsForToken(
     if (res.ok && statusOk && otpRequired && !rawToken) {
       throw new LiveUpstreamError(
         403,
-        `Your College ERP account requires one-time OTP verification on ${config.erpHost}. Complete OTP sign-in there and paste your Access-Token as a fallback.`,
+        `Your College ERP account requires one-time OTP verification on ${config.erpHost}. Complete verification on the official portal and try signing in again with your ERP password.`,
         { code: 'erp_browser_login_required', field: 'erpPassword' }
       );
     }
@@ -865,7 +871,7 @@ export async function exchangeErpCredentialsForToken(
 
   throw new LiveUpstreamError(
     502,
-    `College ERP did not return an access token. Check your credentials or paste your Access-Token from ${config.erpHost}.`,
+    `College ERP (${config.erpHost}) did not confirm an active session. Check your register number and ERP password and try again.`,
     { code: 'erp_browser_login_required', field: 'erpPassword' }
   );
 }
@@ -912,7 +918,10 @@ export async function fetchLiveProfile(
     const siteInfo = await verifyMoodleToken(session.lmsToken, deps);
     return buildProfileFromMoodle(siteInfo, session.registerNumber, session.name, false);
   }
-  throw new LiveUpstreamError(503, 'No live ERP or Moodle LMS token is attached to this session.');
+  throw new LiveUpstreamError(
+    503,
+    'No active College ERP or Moodle LMS session is connected. Sign in with your register number and password to sync live data.'
+  );
 }
 
 export async function fetchLiveAttendance(
@@ -922,7 +931,7 @@ export async function fetchLiveAttendance(
   if (!session.erpToken) {
     throw new LiveUpstreamError(
       503,
-      'ERP session token is not connected for this live session. Sign in with an ERP token to sync attendance.'
+      'College ERP is not connected for this live session. Sign in with your Sathyabama register number and ERP password to sync attendance directly.'
     );
   }
   const config = getLiveAdapterConfig(deps.env);
@@ -978,7 +987,7 @@ export async function fetchLiveTimetable(
   if (!session.erpToken) {
     throw new LiveUpstreamError(
       503,
-      'ERP session token is not connected for this live session. Sign in with an ERP token to sync your timetable.'
+      'College ERP is not connected for this live session. Sign in with your Sathyabama register number and ERP password to sync your timetable directly.'
     );
   }
   const config = getLiveAdapterConfig(deps.env);
@@ -1061,7 +1070,7 @@ export async function fetchLiveResults(
   if (!session.erpToken) {
     throw new LiveUpstreamError(
       503,
-      'ERP session token is not connected for this live session. Sign in with an ERP token to sync grades and CGPA.'
+      'College ERP is not connected for this live session. Sign in with your Sathyabama register number and ERP password to sync grades and CGPA directly.'
     );
   }
   const config = getLiveAdapterConfig(deps.env);
@@ -1198,7 +1207,7 @@ export async function fetchLiveCaeMarksDirect(
   if (!session.erpToken) {
     throw new LiveUpstreamError(
       401,
-      'College ERP is not connected for this session. Sign in with your ERP credentials or Access-Token to pull CAE marks directly.'
+      'College ERP is not connected for this session. Sign in with your Sathyabama register number and ERP password to pull CAE marks directly.'
     );
   }
   const config = getLiveAdapterConfig(deps.env);

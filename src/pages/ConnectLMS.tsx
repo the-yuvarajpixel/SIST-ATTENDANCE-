@@ -23,8 +23,6 @@ export function ConnectLMS({ user, onSessionUpdated, compact = false }: ConnectL
   const [lmsMode, setLmsMode] = useState<'demo' | 'live'>(user.mode === 'live' ? 'live' : 'demo');
   const [username, setUsername] = useState(user.registerNumber);
   const [password, setPassword] = useState('');
-  const [lmsToken, setLmsToken] = useState('');
-  const [useToken, setUseToken] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,12 +36,10 @@ export function ConnectLMS({ user, onSessionUpdated, compact = false }: ConnectL
     try {
       const res = await api.connectLms({
         username: username.trim(),
-        password: lmsMode === 'live' && !useToken ? password : undefined,
-        lmsToken: lmsMode === 'live' && useToken ? lmsToken.trim() : undefined,
+        password: lmsMode === 'live' ? password : undefined,
         mode: lmsMode === 'live' ? 'live' : 'demo',
       });
       setPassword('');
-      setLmsToken('');
       setStatusMessage(
         lmsMode === 'live'
           ? 'Connected to Sathyabama Moodle LMS (sathyabama.cognibot.in).'
@@ -159,23 +155,15 @@ export function ConnectLMS({ user, onSessionUpdated, compact = false }: ConnectL
               />
             </div>
 
-            {lmsMode === 'live' && !useToken && (
+            {lmsMode === 'live' && (
               <div>
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    LMS Password
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setUseToken(true)}
-                    className="text-[11px] font-medium text-teal-700 hover:underline"
-                  >
-                    Paste token
-                  </button>
-                </div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  LMS Password
+                </label>
                 <div className="relative mt-1">
                   <input
                     type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Moodle LMS password"
@@ -191,31 +179,6 @@ export function ConnectLMS({ user, onSessionUpdated, compact = false }: ConnectL
                     {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                   </button>
                 </div>
-              </div>
-            )}
-
-            {lmsMode === 'live' && useToken && (
-              <div>
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Moodle Web-Service Token
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setUseToken(false)}
-                    className="text-[11px] font-medium text-teal-700 hover:underline"
-                  >
-                    Use password
-                  </button>
-                </div>
-                <input
-                  type="password"
-                  value={lmsToken}
-                  onChange={(e) => setLmsToken(e.target.value)}
-                  placeholder="Paste Moodle token"
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20"
-                  required
-                />
               </div>
             )}
           </div>

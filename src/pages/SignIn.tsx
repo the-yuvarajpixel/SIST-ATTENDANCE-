@@ -5,7 +5,6 @@ import {
   Eye,
   EyeOff,
   GraduationCap,
-  KeyRound,
   Loader2,
   Lock,
   ShieldCheck,
@@ -30,8 +29,6 @@ export function SignIn({
   const [authMode, setAuthMode] = useState<'demo' | 'live'>(initialMode);
   const [registerNumber, setRegisterNumber] = useState(initialMode === 'demo' ? '42110482' : '');
   const [password, setPassword] = useState('');
-  const [erpToken, setErpToken] = useState('');
-  const [useTokenFallback, setUseTokenFallback] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -47,8 +44,7 @@ export function SignIn({
     try {
       const response = await api.loginErp({
         registerNumber: registerNumber.trim(),
-        password: authMode === 'live' && !useTokenFallback ? password : '',
-        erpToken: authMode === 'live' && useTokenFallback ? erpToken.trim() : undefined,
+        password: authMode === 'live' ? password : '',
         mode: authMode === 'live' ? 'live' : 'demo',
         keepSignedIn,
       });
@@ -175,27 +171,18 @@ export function SignIn({
                 onChange={(e) => setRegisterNumber(e.target.value)}
                 placeholder="e.g. 42110482"
                 className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20"
-                required={authMode === 'demo' || !useTokenFallback}
+                required
               />
               {fieldErrors.registerNumber && (
                 <p className="mt-1 text-xs text-rose-600">{fieldErrors.registerNumber}</p>
               )}
             </div>
 
-            {authMode === 'live' && !useTokenFallback && (
+            {authMode === 'live' && (
               <div>
-                <div className="flex items-center justify-between">
-                  <label htmlFor="erp-pwd-input" className="block text-xs font-semibold text-slate-700">
-                    ERP Password
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setUseTokenFallback(true)}
-                    className="text-[11px] font-medium text-teal-700 hover:underline"
-                  >
-                    Use Access-Token instead
-                  </button>
-                </div>
+                <label htmlFor="erp-pwd-input" className="block text-xs font-semibold text-slate-700">
+                  ERP Password
+                </label>
                 <div className="relative mt-1.5">
                   <input
                     id="erp-pwd-input"
@@ -218,38 +205,6 @@ export function SignIn({
                 </div>
                 {fieldErrors.password && (
                   <p className="mt-1 text-xs text-rose-600">{fieldErrors.password}</p>
-                )}
-              </div>
-            )}
-
-            {authMode === 'live' && useTokenFallback && (
-              <div>
-                <div className="flex items-center justify-between">
-                  <label htmlFor="erp-token-input" className="block text-xs font-semibold text-slate-700">
-                    ERP Access-Token
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setUseTokenFallback(false)}
-                    className="text-[11px] font-medium text-teal-700 hover:underline"
-                  >
-                    Use Password instead
-                  </button>
-                </div>
-                <div className="relative mt-1.5">
-                  <KeyRound className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
-                  <input
-                    id="erp-token-input"
-                    type="password"
-                    value={erpToken}
-                    onChange={(e) => setErpToken(e.target.value)}
-                    placeholder="Paste verified ERP Access-Token"
-                    className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3.5 font-mono text-xs text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20"
-                    required
-                  />
-                </div>
-                {fieldErrors.erpToken && (
-                  <p className="mt-1 text-xs text-rose-600">{fieldErrors.erpToken}</p>
                 )}
               </div>
             )}

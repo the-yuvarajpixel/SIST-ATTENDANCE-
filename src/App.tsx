@@ -37,14 +37,10 @@ import {
   writeStoredAttendanceSnapshots,
   type DailyAttendanceSnapshot,
 } from './core/attendanceSnapshots';
-import {
-  extractErpAccessToken,
-  extractErpSyncTokenFromHash,
-  formatExtractedTokenSummary,
-} from './core/erpTokenHelper';
 import type {
   AttendanceSubject,
   DeadlineItem,
+  ErpUserRole,
   NavSection,
   NotificationItem,
   PortalSyncReport,
@@ -756,81 +752,59 @@ export default function App() {
 
   const userRef = useRef(user);
   userRef.current = user;
-  const erpHashSyncInFlightRef = useRef(false);
 
-  const handleDirectErpTokenSync = useCallback(
-    async (rawTokenInput: string): Promise<{ ok: boolean; message: string }> => {
-      const extracted = extractErpAccessToken(rawTokenInput);
-      if (!extracted.token) {
-        const message =
-          'No valid ERP Access-Token detected. Sign in on erp.sathyabama.ac.in and try again.';
+  const handleDirectErpPasswordSync = useCallback(
+    async (input: {
+      registerNumber: string;
+      erpPassword: string;
+      erpRole?: ErpUserRole;
+    }): Promise<{ ok: boolean; message: string }> => {
+      const reg = input.registerNumber.trim();
+      if (!reg || !input.erpPassword) {
+        const message = 'Enter your Sathyabama register number and ERP password to sync attendance.';
         setErpAutoSyncStatus({ tone: 'error', message });
         return { ok: false, message };
       }
 
       setErpAutoSyncStatus({
         tone: 'info',
-        message: `${formatExtractedTokenSummary(extracted)} — verifying with erp.sathyabama.ac.in and syncing SIST attendance automatically...`,
+        message: 'Signing into erp.sathyabama.ac.in and syncing live SIST attendance...',
       });
 
       try {
         const currentUser = userRef.current;
+        const role: ErpUserRole = input.erpRole ?? currentUser?.erpRole ?? 'student';
         const res = currentUser
           ? await api.connectPortals({
-              registerNumber:
-                currentUser.mode === 'live'
-                  ? currentUser.registerNumber
-                  : extracted.registerNumber || undefined,
-              erpRole: currentUser.erpRole ?? 'student',
-              erpToken: extracted.token,
+              registerNumber: reg,
+              erpRole: role,
+              erpUsername: reg,
+              erpPassword: input.erpPassword,
             })
           : await api.login({
-              registerNumber: extracted.registerNumber || '',
-              name: extracted.studentName || undefined,
+              registerNumber: reg,
               mode: 'live',
-              erpRole: 'student',
-              erpToken: extracted.token,
+              erpRole: role,
+              erpUsername: reg,
+              erpPassword: input.erpPassword,
             });
 
         setActiveSection('attendance');
         await handlePortalsConnected(res.user);
-        const successMsg = `ERP Access-Token verified for ${res.user.name} (${res.user.registerNumber}) — live SIST attendance synced automatically.`;
+        const successMsg = `Signed into College ERP as ${res.user.name} (${res.user.registerNumber}) — live attendance synced directly.`;
         setErpAutoSyncStatus({ tone: 'success', message: successMsg });
         return { ok: true, message: successMsg };
       } catch (err) {
         const errMsg =
           err instanceof Error
             ? err.message
-            : 'Unable to verify ERP Access-Token with erp.sathyabama.ac.in.';
+            : 'Unable to sign in to erp.sathyabama.ac.in with those credentials.';
         setErpAutoSyncStatus({ tone: 'error', message: errMsg });
         return { ok: false, message: errMsg };
       }
     },
     [handlePortalsConnected]
   );
-
-  // Automatic direct handoff from erp.sathyabama.ac.in via URL fragment (#erp-sync=<token>).
-  // Clears the fragment immediately so the ERP token never lingers in the address bar or browser history.
-  useEffect(() => {
-    if (sessionLoading || typeof window === 'undefined') return;
-
-    const consumeHashToken = () => {
-      if (erpHashSyncInFlightRef.current) return;
-      const extracted = extractErpSyncTokenFromHash(window.location.hash);
-      if (!extracted.token) return;
-
-      // Strip sensitive fragment from URL immediately before network calls
-      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
-      erpHashSyncInFlightRef.current = true;
-      void handleDirectErpTokenSync(extracted.token).finally(() => {
-        erpHashSyncInFlightRef.current = false;
-      });
-    };
-
-    consumeHashToken();
-    window.addEventListener('hashchange', consumeHashToken);
-    return () => window.removeEventListener('hashchange', consumeHashToken);
-  }, [sessionLoading, handleDirectErpTokenSync]);
 
   const anyLoading =
     profile.loading ||
@@ -1112,7 +1086,7 @@ export default function App() {
                   onChangeTarget={setAttendanceTarget}
                   onNavigate={setActiveSection}
                   onRetry={() => void loadSection('attendance', true)}
-                  onDirectErpTokenSync={handleDirectErpTokenSync}
+                  onDirectErpPasswordSync={handleDirectErpPasswordSync}
                 />
               ) : null}
 
