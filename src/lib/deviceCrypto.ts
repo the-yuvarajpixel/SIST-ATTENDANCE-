@@ -18,7 +18,8 @@ const KEY_ID = 'device_aes_gcm_key';
 
 export interface RememberedCredentials {
   registerNumber: string;
-  password: string;
+  /** Always kept empty in browser storage — university passwords are never persisted client-side. */
+  password?: string;
   erpRole: ErpUserRole;
   mode: DataSourceMode;
   savedAt: string;
@@ -179,10 +180,14 @@ export async function saveRememberedCredentials(
   try {
     const key = await getOrCreateDeviceKey();
     if (!key) return false;
-    const envelope = await encryptJsonWithKey<RememberedCredentials>(key, {
-      ...creds,
+    // Security guarantee: never persist university passwords in browser storage.
+    const sanitized: RememberedCredentials = {
+      registerNumber: creds.registerNumber,
+      erpRole: creds.erpRole,
+      mode: creds.mode,
       savedAt: new Date().toISOString(),
-    });
+    };
+    const envelope = await encryptJsonWithKey<RememberedCredentials>(key, sanitized);
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(envelope));
     return true;
   } catch {
@@ -198,7 +203,14 @@ export async function loadRememberedCredentials(): Promise<RememberedCredentials
     const envelope = JSON.parse(raw) as EncryptedEnvelope;
     const key = await readDeviceKey();
     if (!key) return null;
-    return await decryptJsonWithKey<RememberedCredentials>(key, envelope);
+    const decoded = await decryptJsonWithKey<RememberedCredentials>(key, envelope);
+    return {
+      registerNumber: decoded.registerNumber,
+      erpRole: decoded.erpRole,
+      mode: decoded.mode,
+      savedAt: decoded.savedAt,
+      password: '',
+    };
   } catch {
     return null;
   }

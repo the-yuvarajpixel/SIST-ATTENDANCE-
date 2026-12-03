@@ -5,7 +5,6 @@ import {
   BookOpen,
   CheckCircle2,
   ExternalLink,
-  KeyRound,
   Lock,
   Moon,
   ShieldCheck,
@@ -22,9 +21,9 @@ interface LiveLoginGuideViewProps {
   onBack?: () => void;
 }
 
-type GuideTab = 'moodle-direct' | 'moodle-token' | 'erp-token';
+type GuideTab = 'erp-login' | 'lms-login' | 'demo-troubleshoot';
 
-const MOODLE_URL = 'https://sathyabama.cognibot.in';
+const MOODLE_URL = 'https://sathyabama.cognibot.in/login/index.php';
 const ERP_URL = 'https://erp.sathyabama.ac.in/account/login';
 
 export function LiveLoginGuideView({
@@ -34,7 +33,7 @@ export function LiveLoginGuideView({
   onGoToLiveSignIn,
   onBack,
 }: LiveLoginGuideViewProps) {
-  const [activeTab, setActiveTab] = useState<GuideTab>('moodle-direct');
+  const [activeTab, setActiveTab] = useState<GuideTab>('erp-login');
 
   const content = (
     <div className="space-y-6">
@@ -47,14 +46,14 @@ export function LiveLoginGuideView({
               <span>Step-by-Step Live Sign-In Instructions</span>
             </div>
             <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-              Connect Sathyabama Moodle LMS &amp; College ERP
+              Connect Sathyabama College ERP &amp; Moodle LMS
             </h2>
             <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-              Live mode opens by default with both{' '}
-              <span className="font-mono text-slate-800 dark:text-slate-200">sathyabama.cognibot.in</span>{' '}
-              (Moodle LMS) and{' '}
+              Sign in directly with your{' '}
               <span className="font-mono text-slate-800 dark:text-slate-200">erp.sathyabama.ac.in</span>{' '}
-              (College ERP) ready. Follow the steps below to sign in live in under a minute.
+              (College ERP) and{' '}
+              <span className="font-mono text-slate-800 dark:text-slate-200">sathyabama.cognibot.in</span>{' '}
+              (Moodle LMS) passwords — no manual token copying required.
             </p>
           </div>
 
@@ -73,23 +72,6 @@ export function LiveLoginGuideView({
         {/* Direct Official Portal Links */}
         <div className="mt-5 pt-5 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-3">
           <a
-            href={MOODLE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-4 py-3 hover:border-blue-300 dark:hover:border-blue-700 transition-colors"
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                1. Sathyabama Moodle LMS
-              </p>
-              <p className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                sathyabama.cognibot.in
-              </p>
-            </div>
-            <ExternalLink className="h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />
-          </a>
-
-          <a
             href={ERP_URL}
             target="_blank"
             rel="noopener noreferrer"
@@ -97,10 +79,27 @@ export function LiveLoginGuideView({
           >
             <div className="min-w-0">
               <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                2. Sathyabama College ERP
+                1. Sathyabama College ERP
               </p>
               <p className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate mt-0.5">
                 erp.sathyabama.ac.in/account/login
+              </p>
+            </div>
+            <ExternalLink className="h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />
+          </a>
+
+          <a
+            href={MOODLE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-4 py-3 hover:border-blue-300 dark:hover:border-blue-700 transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                2. Sathyabama Moodle LMS
+              </p>
+              <p className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                sathyabama.cognibot.in/login/index.php
               </p>
             </div>
             <ExternalLink className="h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />
@@ -116,7 +115,7 @@ export function LiveLoginGuideView({
               Step-by-Step Walkthrough
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Choose a connection method below to see exact steps.
+              Choose a portal below to see how password-based live authentication works.
             </p>
           </div>
 
@@ -128,80 +127,75 @@ export function LiveLoginGuideView({
             <button
               type="button"
               role="tab"
-              aria-selected={activeTab === 'moodle-direct'}
-              onClick={() => setActiveTab('moodle-direct')}
+              aria-selected={activeTab === 'erp-login'}
+              onClick={() => setActiveTab('erp-login')}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                activeTab === 'moodle-direct'
+                activeTab === 'erp-login'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
-              Auto ERP + LMS Login
+              College ERP Sign-In
             </button>
             <button
               type="button"
               role="tab"
-              aria-selected={activeTab === 'moodle-token'}
-              onClick={() => setActiveTab('moodle-token')}
+              aria-selected={activeTab === 'lms-login'}
+              onClick={() => setActiveTab('lms-login')}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                activeTab === 'moodle-token'
+                activeTab === 'lms-login'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
-              Moodle Token (Manual)
+              Moodle LMS Sign-In
             </button>
             <button
               type="button"
               role="tab"
-              aria-selected={activeTab === 'erp-token'}
-              onClick={() => setActiveTab('erp-token')}
+              aria-selected={activeTab === 'demo-troubleshoot'}
+              onClick={() => setActiveTab('demo-troubleshoot')}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                activeTab === 'erp-token'
+                activeTab === 'demo-troubleshoot'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
-              College ERP Token
+              Demo &amp; Troubleshooting
             </button>
           </div>
         </div>
 
         <div className="p-5 sm:p-6">
-          {activeTab === 'moodle-direct' ? (
+          {activeTab === 'erp-login' ? (
             <div className="space-y-4">
               <div className="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-400">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                 <p>
-                  Fastest way to connect both portals. Enter your College ERP and Moodle LMS usernames and passwords once — passwords are exchanged over HTTPS and immediately discarded.
+                  Connects your Sathyabama ERP account directly using your Register Number and ERP password. Passwords are verified once on the server and immediately discarded.
                 </p>
               </div>
               <ol className="space-y-3">
                 {[
                   {
-                    title: 'Open the Live ERP + LMS tab',
+                    title: 'Select the Live ERP + LMS tab',
                     detail:
-                      'On the Sign-In screen, ensure the "Live ERP + LMS" tab is selected (open by default) and "Auto ERP + LMS Login" is chosen.',
+                      'On the Sign-In screen, select "Live ERP + LMS" and choose your ERP account type (Student, Staff, New Admission, or Parent).',
                   },
                   {
-                    title: 'Enter your Sathyabama Register Number',
+                    title: 'Enter your Register Number',
                     detail:
-                      'Type your 6–14 character Register Number (for example, 42110482) without spaces.',
+                      'Type your Sathyabama Register Number (for example, 42110482) without spaces.',
                   },
                   {
-                    title: 'Enter your College ERP Username and Password',
+                    title: 'Enter your College ERP password',
                     detail:
-                      'Leave ERP Username blank if it matches your Register Number, then type your College ERP password for erp.sathyabama.ac.in.',
+                      'Type the same password you use on erp.sathyabama.ac.in. The portal authenticates server-side over HTTPS without saving your password.',
                   },
                   {
-                    title: 'Enter your Moodle LMS Username and Password (or check "Same as ERP login")',
+                    title: 'Sync attendance, marks, timetable & results',
                     detail:
-                      'Check "Same as ERP login" if both portals share the same username and password, or enter your Moodle LMS username (Register Number or college email) and password separately.',
-                  },
-                  {
-                    title: 'Click Connect Live',
-                    detail:
-                      'The server exchanges your credentials with erp.sathyabama.ac.in and sathyabama.cognibot.in, discards your passwords immediately, encrypts only the verified session tokens in an HttpOnly cookie, and opens your live dashboard. (If College ERP prompts for browser captcha/OTP, use the "College ERP Token" tab.)',
+                      'Once authenticated, an encrypted 8-hour HttpOnly session cookie loads your student profile, subject-wise & daily attendance, CAE marks, semester CGPA results, and weekly timetable.',
                   },
                 ].map((step, idx) => (
                   <li
@@ -225,42 +219,35 @@ export function LiveLoginGuideView({
             </div>
           ) : null}
 
-          {activeTab === 'moodle-token' ? (
+          {activeTab === 'lms-login' ? (
             <div className="space-y-4">
               <div className="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-400">
-                <KeyRound className="h-4 w-4 text-blue-700 dark:text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                 <p>
-                  Use this method if you prefer to sign in directly on{' '}
-                  <span className="font-mono text-slate-800 dark:text-slate-200">sathyabama.cognibot.in</span>{' '}
-                  and paste your personal web-service token instead of entering your password.
+                  Connects <span className="font-mono text-slate-800 dark:text-slate-200">sathyabama.cognibot.in</span> separately via official Moodle Web Services using your LMS username and password.
                 </p>
               </div>
               <ol className="space-y-3">
                 {[
                   {
-                    title: 'Sign in to Sathyabama Moodle LMS',
+                    title: 'Sign in during initial login or inside Sync / Connect LMS',
                     detail:
-                      'Open https://sathyabama.cognibot.in in a new browser tab and log in with your student account.',
+                      'You can enter your Moodle LMS password on the Sign-In screen alongside ERP (or check "Use same password as College ERP"), or connect it separately later inside Sync or LMS Courses.',
                   },
                   {
-                    title: 'Open your User Preferences',
+                    title: 'Use your Moodle username (Register Number or college email)',
                     detail:
-                      'Click your profile initials or avatar in the top-right corner of Moodle, then click "Preferences".',
+                      'Leave Moodle Username blank if it matches your Register Number, or enter your @sathyabama.ac.in email if your batch logs into Cognibot with email.',
                   },
                   {
-                    title: 'Go to Security keys',
+                    title: 'Read-only course, material, assignment & grade sync',
                     detail:
-                      'Under the "User account" section, click "Security keys".',
+                      'Your encrypted LMS session syncs enrolled courses, unit materials (downloaded securely through the server), assignment deadlines, submission statuses, and published grades.',
                   },
                   {
-                    title: 'Copy the Moodle mobile web service key',
+                    title: 'Independent ERP & LMS sessions',
                     detail:
-                      'Locate the row labeled "Moodle mobile web service" and copy its alphanumeric security key.',
-                  },
-                  {
-                    title: 'Paste into SIST Student Portal',
-                    detail:
-                      'Return to the Live Sign-In screen, switch Live Sign-In Method to "Paste Tokens", enter your Register Number, paste the key into "Moodle LMS Web-Service Token", and click "Connect Live".',
+                      'You can disconnect or reconnect Moodle LMS at any time without affecting your College ERP session, and Sign Out clears both sessions completely.',
                   },
                 ].map((step, idx) => (
                   <li
@@ -284,41 +271,30 @@ export function LiveLoginGuideView({
             </div>
           ) : null}
 
-          {activeTab === 'erp-token' ? (
+          {activeTab === 'demo-troubleshoot' ? (
             <div className="space-y-4">
               <div className="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-400">
-                <KeyRound className="h-4 w-4 text-blue-700 dark:text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <ShieldCheck className="h-4 w-4 text-blue-700 dark:text-blue-400 shrink-0 mt-0.5" aria-hidden="true" />
                 <p>
-                  Because <span className="font-mono text-slate-800 dark:text-slate-200">erp.sathyabama.ac.in</span>{' '}
-                  handles interactive browser verification, sign in there first and copy your active session token.
+                  Sample Data (Mock) mode stays strictly isolated from live Sathyabama sessions so you can test every calculator safely.
                 </p>
               </div>
               <ol className="space-y-3">
                 {[
                   {
-                    title: 'Sign in at erp.sathyabama.ac.in',
+                    title: 'Explore all calculators in Sample Data (Mock) mode',
                     detail:
-                      'Open https://erp.sathyabama.ac.in/account/login in a desktop browser, complete verification, and wait for your ERP student dashboard to load.',
+                      'Click "Demo Mode / Preview with Sample Data" on the Sign-In screen to try the 80% attendance simulator, CAE internal tracker, CGPA planner, and LMS workspace without university credentials.',
                   },
                   {
-                    title: 'Open Browser Developer Tools',
+                    title: 'If College ERP requires CAPTCHA or OTP verification',
                     detail:
-                      'Press F12 (Windows/Linux) or Cmd + Option + I (macOS), then click the "Application" tab (in Firefox, click "Storage").',
+                      'SIST Student Portal never bypasses university CAPTCHA, MFA, or firewall checks. If erp.sathyabama.ac.in prompts for interactive verification, verify your account directly on erp.sathyabama.ac.in first, or connect Moodle LMS independently.',
                   },
                   {
-                    title: 'Open Local Storage for erp.sathyabama.ac.in',
+                    title: 'Session expiry & automatic renewal',
                     detail:
-                      'In the left sidebar, expand "Local Storage" and click "https://erp.sathyabama.ac.in".',
-                  },
-                  {
-                    title: 'Copy the Access-Token value',
-                    detail:
-                      'Find the key named "Access-Token" and copy its value. (Alternatively, open the Network tab → Fetch/XHR → click any /erp/api/ request → copy the "Authorization" request header.)',
-                  },
-                  {
-                    title: 'Connect & Sync in SIST Student Portal',
-                    detail:
-                      'Paste the copied token into the "ERP Session Token" field on the Sign-In screen (or inside the "Sync LMS & ERP" tab after signing in) and click "Connect Live" or "Connect & Sync Live".',
+                      'Sessions remain active for 8 hours in an encrypted HttpOnly cookie and renew automatically while you use the dashboard. Clicking Sign Out immediately clears the cookie and per-user server cache.',
                   },
                 ].map((step, idx) => (
                   <li
@@ -368,18 +344,18 @@ export function LiveLoginGuideView({
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
                 <tr>
                   <td className="px-5 py-3 font-medium text-slate-900 dark:text-slate-100">
-                    Deadlines &amp; Assignments
+                    Courses, Units &amp; Study Materials
                   </td>
                   <td className="px-5 py-3 text-emerald-700 dark:text-emerald-400 font-medium">
                     Live (Moodle)
                   </td>
                   <td className="px-5 py-3 text-emerald-700 dark:text-emerald-400 font-medium">
-                    Live (ERP + LMS merged)
+                    Live (Moodle)
                   </td>
                 </tr>
                 <tr>
                   <td className="px-5 py-3 font-medium text-slate-900 dark:text-slate-100">
-                    Notifications &amp; Circulars
+                    Assignments, Deadlines &amp; Grades
                   </td>
                   <td className="px-5 py-3 text-emerald-700 dark:text-emerald-400 font-medium">
                     Live (Moodle)
@@ -392,7 +368,7 @@ export function LiveLoginGuideView({
                   <td className="px-5 py-3 font-medium text-slate-900 dark:text-slate-100">
                     Attendance &amp; Bunk Calculator
                   </td>
-                  <td className="px-5 py-3 text-slate-500 dark:text-slate-400">Requires ERP token</td>
+                  <td className="px-5 py-3 text-slate-500 dark:text-slate-400">Requires ERP sign-in</td>
                   <td className="px-5 py-3 text-emerald-700 dark:text-emerald-400 font-medium">
                     Live (ERP)
                   </td>
@@ -401,16 +377,16 @@ export function LiveLoginGuideView({
                   <td className="px-5 py-3 font-medium text-slate-900 dark:text-slate-100">
                     Timetable &amp; Next Class
                   </td>
-                  <td className="px-5 py-3 text-slate-500 dark:text-slate-400">Requires ERP token</td>
+                  <td className="px-5 py-3 text-slate-500 dark:text-slate-400">Requires ERP sign-in</td>
                   <td className="px-5 py-3 text-emerald-700 dark:text-emerald-400 font-medium">
                     Live (ERP)
                   </td>
                 </tr>
                 <tr>
                   <td className="px-5 py-3 font-medium text-slate-900 dark:text-slate-100">
-                    Results &amp; CGPA Planner
+                    CAE Marks, Results &amp; CGPA
                   </td>
-                  <td className="px-5 py-3 text-slate-500 dark:text-slate-400">Requires ERP token</td>
+                  <td className="px-5 py-3 text-slate-500 dark:text-slate-400">Requires ERP sign-in</td>
                   <td className="px-5 py-3 text-emerald-700 dark:text-emerald-400 font-medium">
                     Live (ERP)
                   </td>
@@ -433,34 +409,28 @@ export function LiveLoginGuideView({
             <div className="py-3 space-y-1">
               <dt className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                 <Lock className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-                Are passwords or tokens stored?
+                Are my ERP or LMS passwords stored?
               </dt>
               <dd className="text-slate-600 dark:text-slate-400 leading-relaxed">
-                Passwords are sent once over HTTPS to{' '}
-                <span className="font-mono">sathyabama.cognibot.in/login/token.php</span> and discarded
-                immediately. Only verified tokens are encrypted in your AES-256-GCM HttpOnly cookie (8-hour
-                expiry, cleared on Sign Out).
+                Never. Passwords are transmitted once over HTTPS to Sathyabama ERP or Moodle LMS to authenticate your session and are immediately discarded. They are never saved in browser storage, cookies, databases, or logs, and are never shared with AI services.
               </dd>
             </div>
 
             <div className="py-3 space-y-1">
               <dt className="font-semibold text-slate-900 dark:text-slate-100">
-                Moodle says “invalidlogin” or “invalidtoken”
+                Moodle says “invalidlogin”
               </dt>
               <dd className="text-slate-600 dark:text-slate-400 leading-relaxed">
-                Some batches log in to Moodle with their college email instead of their Register Number. Try
-                entering your full college email in the Moodle Username field, or use the Manual Token tab.
+                Some batches log in to Moodle with their college email instead of their Register Number. Try entering your full <span className="font-mono">@sathyabama.ac.in</span> email in the Moodle Username field.
               </dd>
             </div>
 
             <div className="py-3 space-y-1">
               <dt className="font-semibold text-slate-900 dark:text-slate-100">
-                ERP returns HTTP 401 or 403
+                ERP session expired (HTTP 401)
               </dt>
               <dd className="text-slate-600 dark:text-slate-400 leading-relaxed">
-                ERP browser tokens expire after inactivity or when you sign out of{' '}
-                <span className="font-mono">erp.sathyabama.ac.in</span>. Sign in again on ERP and copy a fresh
-                token.
+                College ERP sessions expire periodically for security. Click <strong>Reconnect ERP Session</strong> in Attendance or open <strong>Sync ERP &amp; LMS</strong> and re-enter your ERP password to refresh your session.
               </dd>
             </div>
 
@@ -469,8 +439,7 @@ export function LiveLoginGuideView({
                 Want to preview first without credentials?
               </dt>
               <dd className="text-slate-600 dark:text-slate-400 leading-relaxed">
-                Switch to the <strong>Sample Data (Mock)</strong> tab on the Sign-In screen and click{' '}
-                <em>Fill sample student (42110482)</em> to explore all dashboard calculators immediately.
+                Click <strong>Demo Mode / Preview with Sample Data</strong> on the Sign-In screen to explore all calculators immediately.
               </dd>
             </div>
           </dl>

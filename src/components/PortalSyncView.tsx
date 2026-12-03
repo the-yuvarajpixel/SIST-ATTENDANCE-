@@ -1,26 +1,16 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
   BookOpen,
-  Check,
   CheckCircle2,
-  ChevronDown,
-  ClipboardPaste,
   Clock,
-  Copy,
   ExternalLink,
   Link2,
   Lock,
   RefreshCw,
   XCircle,
-  Zap,
 } from 'lucide-react';
-import {
-  buildErpDirectSyncSnippet,
-  extractErpAccessToken,
-  formatExtractedTokenSummary,
-} from '../core/erpTokenHelper';
 import type {
   AttendanceSubject,
   DeadlineItem,
@@ -60,8 +50,6 @@ interface PortalSyncViewProps {
   onNavigate: (section: NavSection) => void;
 }
 
-type PortalConnectMethod = 'credentials' | 'token';
-
 const MOODLE_LOGIN_URL = 'https://sathyabama.cognibot.in/login/index.php';
 const ERP_URL = 'https://erp.sathyabama.ac.in/account/login';
 const PORTAL_ID_REGEX = /^[A-Za-z0-9_-]{4,20}$/;
@@ -70,11 +58,6 @@ const STAFF_EMAIL_REGEX = /^[A-Za-z0-9._%+-]{2,64}@[A-Za-z0-9.-]{2,80}\.[A-Za-z]
 function isValidPortalId(id: string, role: ErpUserRole): boolean {
   if (PORTAL_ID_REGEX.test(id)) return true;
   return role === 'staff' && STAFF_EMAIL_REGEX.test(id);
-}
-
-function cleanPastedToken(raw: string): string {
-  const extracted = extractErpAccessToken(raw);
-  return extracted.token ?? raw.trim().replace(/^["']+|["']+$/g, '').trim();
 }
 
 const ERP_ROLES: { id: ErpUserRole; label: string; idLabel: string; idPlaceholder: string }[] = [
@@ -119,20 +102,13 @@ export function PortalSyncView({
   onRetrySection,
   onNavigate,
 }: PortalSyncViewProps) {
-  const [moodleMethod, setMoodleMethod] = useState<PortalConnectMethod>('credentials');
   const [erpRole, setErpRole] = useState<ErpUserRole>(user.erpRole ?? 'student');
   const [registerNumber, setRegisterNumber] = useState(user.registerNumber);
   const [lmsUsername, setLmsUsername] = useState('');
   const [lmsPassword, setLmsPassword] = useState('');
-  const [lmsToken, setLmsToken] = useState('');
+  const [useSamePasswordForLms, setUseSamePasswordForLms] = useState(false);
   const [erpUsername, setErpUsername] = useState('');
   const [erpPassword, setErpPassword] = useState('');
-  const [erpToken, setErpToken] = useState('');
-  const [showOptionalErpToken, setShowOptionalErpToken] = useState(false);
-  const [clipboardNotice, setClipboardNotice] = useState<string | null>(null);
-  const [copiedSnippet, setCopiedSnippet] = useState(false);
-  const [awaitingErpReturn, setAwaitingErpReturn] = useState(false);
-  const [showReturnBanner, setShowReturnBanner] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [connectMessage, setConnectMessage] = useState<string | null>(null);
   const [connectWarning, setConnectWarning] = useState<string | null>(null);
@@ -140,7 +116,6 @@ export function PortalSyncView({
   const [connectErrorCode, setConnectErrorCode] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [nowTick, setNowTick] = useState(() => Date.now());
-  const erpTokenInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (autoSyncMinutes === 0 || !nextAutoSyncAt) return;
@@ -148,146 +123,9 @@ export function PortalSyncView({
     return () => window.clearInterval(timer);
   }, [autoSyncMinutes, nextAutoSyncAt]);
 
-  useEffect(() => {
-    if (!awaitingErpReturn) return;
-    let handled = false;
-    const handleReturn = () => {
-      if (handled || document.visibilityState === 'hidden') return;
-      handled = true;
-      setAwaitingErpReturn(false);
-      setShowReturnBanner(true);
-      setShowOptionalErpToken(true);
-
-      // Silently detect an ERP Access-Token on the clipboard upon returning from erp.sathyabama.ac.in
-      if (navigator.clipboard?.readText) {
-        navigator.clipboard
-          .readText()
-          .then((clipText) => {
-            const extracted = extractErpAccessToken(clipText);
-            if (extracted.token) {
-              void runDirectErpTokenAutoSync(clipText);
-            }
-          })
-          .catch(() => {
-            // Browser requires explicit click gesture — return banner stays visible
-          });
-      }
-    };
-    window.addEventListener('focus', handleReturn);
-    document.addEventListener('visibilitychange', handleReturn);
-    return () => {
-      window.removeEventListener('focus', handleReturn);
-      document.removeEventListener('visibilitychange', handleReturn);
-    };
-  }, [awaitingErpReturn]);
-
   const roleMeta = ERP_ROLES.find((r) => r.id === erpRole) ?? ERP_ROLES[0];
   const moodleConnectedLive = user.mode === 'live' && user.lmsTokenPresent;
   const erpConnectedLive = user.mode === 'live' && user.erpTokenPresent;
-
-  function markErpPortalOpened() {
-    setAwaitingErpReturn(true);
-    setShowOptionalErpToken(true);
-  }
-
-  async function copyTokenSnippet() {
-    setClipboardNotice(null);
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://localhost:3000';
-    const directSyncCommand = buildErpDirectSyncSnippet(origin, '/attendance');
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(directSyncCommand);
-        setCopiedSnippet(true);
-        setClipboardNotice(
-          'Copied 1-click Direct Sync script. Sign in on erp.sathyabama.ac.in, press F12 → Console → paste & Enter — it redirects straight back to SIST-attendance and syncs automatically.'
-        );
-        window.setTimeout(() => setCopiedSnippet(false), 3500);
-        return;
-      }
-    } catch {
-      // Fallback text below
-    }
-    setClipboardNotice(`Run in erp.sathyabama.ac.in Console (F12): ${directSyncCommand}`);
-  }
-
-  async function runDirectErpTokenAutoSync(rawText: string) {
-    const extracted = extractErpAccessToken(rawText);
-    if (!extracted.token) {
-      setClipboardNotice(
-        'No valid ERP Access-Token detected. Sign in on erp.sathyabama.ac.in, run the Direct Sync script in Console or copy Access-Token, and try again.'
-      );
-      return;
-    }
-
-    const cleanToken = extracted.token;
-    setErpToken(cleanToken);
-    setShowOptionalErpToken(true);
-    setShowReturnBanner(false);
-    setConnectError(null);
-    setConnectErrorCode(null);
-    setConnectMessage(null);
-    setConnectWarning(null);
-    setFieldErrors((prev) => {
-      const next = { ...prev };
-      delete next.erpToken;
-      delete next.erpPassword;
-      return next;
-    });
-
-    const resolvedReg =
-      (extracted.registerNumber && isValidPortalId(extracted.registerNumber, erpRole)
-        ? extracted.registerNumber
-        : user.mode === 'live'
-          ? registerNumber.trim() || user.registerNumber
-          : '');
-
-    if (extracted.registerNumber && isValidPortalId(extracted.registerNumber, erpRole)) {
-      setRegisterNumber(extracted.registerNumber);
-    }
-
-    setClipboardNotice(
-      `${formatExtractedTokenSummary(extracted)} — verifying & auto-syncing all SIST attendance modules now...`
-    );
-    setConnecting(true);
-    try {
-      const trimmedLmsToken = cleanPastedToken(lmsToken);
-      const wantsMoodleCreds = moodleMethod === 'credentials' && Boolean(lmsPassword);
-      const wantsMoodleToken = moodleMethod === 'token' && trimmedLmsToken.length >= 8;
-
-      const res = await api.connectPortals({
-        registerNumber: resolvedReg,
-        erpRole,
-        erpToken: cleanToken,
-        lmsToken: wantsMoodleToken ? trimmedLmsToken : undefined,
-        lmsUsername: wantsMoodleCreds ? lmsUsername.trim() || resolvedReg : undefined,
-        lmsPassword: wantsMoodleCreds ? lmsPassword : undefined,
-      });
-      setLmsPassword('');
-      setLmsToken('');
-      setErpPassword('');
-      setErpToken('');
-      setClipboardNotice(null);
-      await onPortalsConnected(res.user);
-      const connectedNames = [
-        res.user.erpTokenPresent ? `College ERP (${roleMeta.label})` : null,
-        res.user.lmsTokenPresent ? 'Moodle LMS' : null,
-      ]
-        .filter(Boolean)
-        .join(' & ');
-      setConnectMessage(`Connected ${connectedNames} and auto-synced all portal sections.`);
-      if (res.warning) {
-        setConnectWarning(res.warning);
-      }
-    } catch (err) {
-      const eObj = err as Error & { code?: string; fieldErrors?: Record<string, string> };
-      setConnectError(eObj.message || 'Unable to connect ERP Access-Token.');
-      setConnectErrorCode(eObj.code ?? null);
-      if (eObj.fieldErrors) setFieldErrors(eObj.fieldErrors);
-      setClipboardNotice(null);
-    } finally {
-      setConnecting(false);
-    }
-  }
 
   async function handleConnectSubmit(e: FormEvent) {
     e.preventDefault();
@@ -298,14 +136,11 @@ export function PortalSyncView({
     setFieldErrors({});
 
     const trimmedReg = registerNumber.trim();
-    const trimmedErpToken = cleanPastedToken(erpToken);
     const trimmedErpUser = erpUsername.trim();
-    const trimmedLmsToken = cleanPastedToken(lmsToken);
     const trimmedLmsUser = lmsUsername.trim();
-    const wantsMoodleCreds = moodleMethod === 'credentials' && Boolean(lmsPassword || trimmedLmsUser);
-    const wantsMoodleToken = moodleMethod === 'token' && Boolean(trimmedLmsToken);
-    const wantsErpToken = Boolean(trimmedErpToken);
-    const wantsErpCreds = !wantsErpToken && Boolean(erpPassword || trimmedErpUser);
+    const effectiveLmsPassword = useSamePasswordForLms ? erpPassword : lmsPassword;
+    const wantsMoodleCreds = Boolean(effectiveLmsPassword || trimmedLmsUser);
+    const wantsErpCreds = Boolean(erpPassword || trimmedErpUser);
 
     const nextErrors: Record<string, string> = {};
     if (!isValidPortalId(trimmedReg, erpRole)) {
@@ -314,21 +149,15 @@ export function PortalSyncView({
           ? 'Enter a valid official email (e.g. faculty@sathyabama.ac.in) or staff ID.'
           : `Enter a valid ${roleMeta.idLabel} (4–20 letters or digits).`;
     }
-    if (!wantsMoodleCreds && !wantsMoodleToken && !wantsErpCreds && !wantsErpToken) {
-      setConnectError('Enter your College ERP password/token or Moodle LMS credentials to connect.');
+    if (!wantsMoodleCreds && !wantsErpCreds) {
+      setConnectError('Enter your College ERP password and/or Moodle LMS password to connect.');
       return;
     }
-    if (wantsMoodleCreds && !lmsPassword) {
-      nextErrors.lmsPassword = 'Enter your Moodle LMS password to exchange for a token.';
-    }
-    if (wantsMoodleToken && trimmedLmsToken.length < 8) {
-      nextErrors.lmsToken = 'Moodle LMS token must be at least 8 characters.';
+    if (wantsMoodleCreds && !effectiveLmsPassword) {
+      nextErrors.lmsPassword = 'Enter your Moodle LMS password to connect.';
     }
     if (wantsErpCreds && !erpPassword) {
-      nextErrors.erpPassword = `Enter your ${roleMeta.label} ERP password (or paste an optional ERP Access-Token).`;
-    }
-    if (wantsErpToken && trimmedErpToken.length < 8) {
-      nextErrors.erpToken = 'ERP Access-Token must be at least 8 characters.';
+      nextErrors.erpPassword = `Enter your ${roleMeta.label} ERP password to connect.`;
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -337,22 +166,20 @@ export function PortalSyncView({
       return;
     }
 
+    const erpPassToSend = erpPassword;
+    const lmsPassToSend = effectiveLmsPassword;
+    setErpPassword('');
+    setLmsPassword('');
     setConnecting(true);
     try {
       const res = await api.connectPortals({
         registerNumber: trimmedReg,
         erpRole,
-        erpToken: wantsErpToken ? trimmedErpToken : undefined,
         erpUsername: wantsErpCreds ? trimmedErpUser || trimmedReg : undefined,
-        erpPassword: wantsErpCreds ? erpPassword : undefined,
-        lmsToken: wantsMoodleToken ? trimmedLmsToken : undefined,
+        erpPassword: wantsErpCreds ? erpPassToSend : undefined,
         lmsUsername: wantsMoodleCreds ? trimmedLmsUser || trimmedReg : undefined,
-        lmsPassword: wantsMoodleCreds ? lmsPassword : undefined,
+        lmsPassword: wantsMoodleCreds ? lmsPassToSend : undefined,
       });
-      setLmsPassword('');
-      setLmsToken('');
-      setErpPassword('');
-      setErpToken('');
       await onPortalsConnected(res.user);
       const connectedNames = [
         res.user.erpTokenPresent ? `College ERP (${roleMeta.label})` : null,
@@ -368,38 +195,9 @@ export function PortalSyncView({
       const eObj = err as Error & { code?: string; fieldErrors?: Record<string, string> };
       setConnectError(eObj.message || 'Unable to connect portal credentials.');
       setConnectErrorCode(eObj.code ?? null);
-      if (eObj.code === 'erp_browser_login_required') {
-        setShowOptionalErpToken(true);
-      }
       if (eObj.fieldErrors) setFieldErrors(eObj.fieldErrors);
     } finally {
       setConnecting(false);
-    }
-  }
-
-  async function pasteErpTokenFromClipboard() {
-    setClipboardNotice(null);
-    if (!navigator.clipboard?.readText) {
-      setClipboardNotice('Clipboard read is unavailable — press Ctrl+V / Cmd+V in the token box to auto-sync.');
-      erpTokenInputRef.current?.focus();
-      return;
-    }
-    try {
-      const text = await navigator.clipboard.readText();
-      await runDirectErpTokenAutoSync(text);
-    } catch {
-      setClipboardNotice('Allow clipboard access or press Ctrl+V / Cmd+V in the token box to auto-sync.');
-      erpTokenInputRef.current?.focus();
-    }
-  }
-
-  function handleErpTokenPaste(e: ClipboardEvent<HTMLInputElement>) {
-    const pasted = e.clipboardData?.getData('text');
-    if (!pasted) return;
-    const extracted = extractErpAccessToken(pasted);
-    if (extracted.token) {
-      e.preventDefault();
-      void runDirectErpTokenAutoSync(pasted);
     }
   }
 
@@ -581,17 +379,16 @@ export function PortalSyncView({
                 ? lastReport.erp.message
                 : erpConnectedLive
                   ? 'Syncs live attendance by date, weekly timetable, CAE marks, CGPA results, and ERP circulars.'
-                  : 'Select your ERP role (Student / Staff / New Admission / Parent) and log in below, or paste an optional Access-Token.'}
+                  : 'Select your ERP role (Student / Staff / New Admission / Parent) and sign in with your ERP password below.'}
             </p>
             <div className="pt-1">
               <a
                 href={ERP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={markErpPortalOpened}
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline"
               >
-                Login directly on ERP portal
+                Open ERP portal website
                 <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
               </a>
             </div>
@@ -639,8 +436,8 @@ export function PortalSyncView({
               {lastReport
                 ? lastReport.moodle.message
                 : moodleConnectedLive
-                  ? 'Syncs live assignment deadlines, course events, and Moodle notifications.'
-                  : 'Connect with Moodle Login or your Moodle web-service token below to sync live LMS deadlines and notices.'}
+                  ? 'Syncs live courses, study materials, assignment deadlines, submission status, and published grades.'
+                  : 'Sign in with your Moodle LMS username and password below to sync courses, materials, assignments, and grades.'}
             </p>
             <div className="pt-1">
               <a
@@ -649,7 +446,7 @@ export function PortalSyncView({
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline"
               >
-                Login directly on Moodle website
+                Open Moodle LMS website
                 <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
               </a>
             </div>
@@ -680,95 +477,36 @@ export function PortalSyncView({
               </h3>
             </div>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Select Student, Staff, New Admission, or Parent, enter your Register / Staff Number and Password (or optional ERP Access-Token), and sync both sites.
+              Select Student, Staff, New Admission, or Parent, enter your Register / Staff Number and ERP &amp; LMS passwords, and sync both sites directly.
             </p>
           </div>
           <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 shrink-0">
             <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Passwords discarded · Tokens AES-256-GCM encrypted</span>
+            <span>Passwords never stored · 8h encrypted HttpOnly cookie</span>
           </div>
         </div>
 
         <form onSubmit={handleConnectSubmit} className="mt-5 space-y-5" noValidate>
-          {showReturnBanner ? (
-            <div
-              role="status"
-              className="rounded-lg border border-blue-200 dark:border-blue-800/80 bg-blue-50 dark:bg-blue-950/35 px-3.5 py-3 text-xs text-blue-950 dark:text-blue-100 space-y-2"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <p className="font-medium leading-relaxed">
-                  Back from <span className="font-mono">erp.sathyabama.ac.in</span>? Click below to paste your Access-Token and auto-sync all ERP modules immediately.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowReturnBanner(false)}
-                  className="text-[11px] font-medium text-blue-700 dark:text-blue-300 hover:underline shrink-0 cursor-pointer"
-                >
-                  Dismiss
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={connecting}
-                  onClick={() => void pasteErpTokenFromClipboard()}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 px-3 py-1.5 text-xs font-medium text-white transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-                  Paste &amp; Auto-Sync ERP Now
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void copyTokenSnippet()}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-medium text-blue-800 dark:text-blue-200 hover:bg-blue-50 dark:hover:bg-blue-950/60 transition-colors cursor-pointer"
-                >
-                  {copiedSnippet ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
-                  {copiedSnippet ? 'Copied 1-Line Command' : 'Copy 1-Line Token Command'}
-                </button>
-              </div>
-            </div>
-          ) : null}
-
           {connectError ? (
             <div
               role="alert"
-              className="rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 px-3.5 py-3 text-xs text-red-800 dark:text-red-300 space-y-2.5"
+              className="rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 px-3.5 py-3 text-xs text-red-800 dark:text-red-300 space-y-2"
             >
               <p className="leading-relaxed">{connectError}</p>
               {connectErrorCode === 'erp_browser_login_required' ? (
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <a
-                      href={ERP_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={markErpPortalOpened}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-red-700 hover:bg-red-800 dark:bg-red-600 dark:hover:bg-red-500 px-3 py-1.5 text-xs font-medium text-white transition-colors"
-                    >
-                      1. Login on erp.sathyabama.ac.in
-                      <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => void copyTokenSnippet()}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-red-300 dark:border-red-800 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-medium text-red-800 dark:text-red-200 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors cursor-pointer"
-                    >
-                      {copiedSnippet ? <Check className="h-3 w-3 shrink-0" aria-hidden="true" /> : <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />}
-                      {copiedSnippet ? '2. Command Copied' : '2. Copy Token Command'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={connecting}
-                      onClick={() => void pasteErpTokenFromClipboard()}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 px-3 py-1.5 text-xs font-medium text-white transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      <Zap className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      3. Paste &amp; Auto-Sync
-                    </button>
-                  </div>
-                  <p className="text-[11px] text-red-700/90 dark:text-red-300/90 leading-relaxed">
-                    Once verified once, your encrypted HttpOnly cookie keeps all ERP modules updated automatically on schedule.
-                  </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <a
+                    href={ERP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-red-700 hover:bg-red-800 dark:bg-red-600 dark:hover:bg-red-500 px-3 py-1.5 text-xs font-medium text-white transition-colors"
+                  >
+                    Open erp.sathyabama.ac.in
+                    <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  </a>
+                  <span className="text-[11px] text-red-700/90 dark:text-red-300/90">
+                    Moodle LMS can still be connected independently below.
+                  </span>
                 </div>
               ) : null}
             </div>
@@ -859,7 +597,7 @@ export function PortalSyncView({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* 1. College ERP Inputs (Automatic Password Login + Collapsible Optional Token) */}
+            {/* 1. College ERP Password Login */}
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-4 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -868,17 +606,16 @@ export function PortalSyncView({
                   </p>
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    Automatic login enabled — no manual token needed
+                    Direct password sign-in via erp.sathyabama.ac.in
                   </span>
                 </div>
                 <a
                   href={ERP_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={markErpPortalOpened}
                   className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap"
                 >
-                  Open ERP Portal
+                  ERP Website
                   <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                 </a>
               </div>
@@ -914,7 +651,7 @@ export function PortalSyncView({
                     id="syncErpPassword"
                     value={erpPassword}
                     onChange={(e) => setErpPassword(e.target.value)}
-                    placeholder="Auto-exchanged via erp.sathyabama.ac.in"
+                    placeholder="Verified via erp.sathyabama.ac.in"
                     toggleLabel="ERP password"
                     className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                   />
@@ -923,166 +660,82 @@ export function PortalSyncView({
                   ) : null}
                 </div>
               </div>
-
-              <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800/80 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowOptionalErpToken((v) => !v)}
-                    aria-expanded={showOptionalErpToken}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 transition-colors cursor-pointer"
-                  >
-                    <ChevronDown
-                      className={`h-3.5 w-3.5 transition-transform ${showOptionalErpToken ? 'rotate-180' : ''}`}
-                      aria-hidden="true"
-                    />
-                    Instant Access-Token Auto-Sync (if ERP asks for browser verification)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowOptionalErpToken(true);
-                      void copyTokenSnippet();
-                    }}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
-                  >
-                    {copiedSnippet ? <Check className="h-3 w-3" aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}
-                    {copiedSnippet ? 'Copied command' : 'Copy 1-line command'}
-                  </button>
-                </div>
-
-                {showOptionalErpToken ? (
-                  <div className="space-y-2">
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                      <PasswordInput
-                        ref={erpTokenInputRef}
-                        id="syncErpToken"
-                        value={erpToken}
-                        onChange={(e) => setErpToken(e.target.value)}
-                        onPaste={handleErpTokenPaste}
-                        placeholder="Paste Access-Token, header, JSON, or cURL — auto-syncs immediately"
-                        aria-label="ERP Access-Token (auto-syncs on paste)"
-                        toggleLabel="ERP Access-Token"
-                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                      />
-                      <button
-                        type="button"
-                        disabled={connecting}
-                        onClick={() => void pasteErpTokenFromClipboard()}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 px-3 py-2 text-xs font-medium text-white transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-                      >
-                        <ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />
-                        Paste &amp; Auto-Sync
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                      Accepts raw JWT, <span className="font-mono">Access-Token: ...</span>, JSON, or DevTools <span className="font-mono">cURL</span>. Syncs all ERP modules immediately on paste.
-                    </p>
-                    {clipboardNotice ? (
-                      <p className="text-[11px] text-blue-700 dark:text-blue-400 font-medium">{clipboardNotice}</p>
-                    ) : null}
-                    {fieldErrors.erpToken ? (
-                      <p className="text-xs text-red-700 dark:text-red-400">{fieldErrors.erpToken}</p>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
             </div>
 
-            {/* 2. Moodle LMS Inputs */}
+            {/* 2. Moodle LMS Password Login */}
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-4 space-y-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  2. Moodle LMS
-                </p>
-                <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-slate-950">
-                  <button
-                    type="button"
-                    onClick={() => setMoodleMethod('credentials')}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                      moodleMethod === 'credentials'
-                        ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400'
-                    }`}
-                  >
-                    Moodle Login
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMoodleMethod('token')}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                      moodleMethod === 'token'
-                        ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400'
-                    }`}
-                  >
-                    Paste Token
-                  </button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    2. Moodle LMS
+                  </p>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                    <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    Direct password sign-in via sathyabama.cognibot.in
+                  </span>
                 </div>
+                <a
+                  href={MOODLE_LOGIN_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap"
+                >
+                  LMS Website
+                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                </a>
               </div>
 
-              {moodleMethod === 'credentials' ? (
-                <>
-                  <div>
-                    <label
-                      htmlFor="syncLmsUsername"
-                      className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
-                    >
-                      Moodle Username (optional if same as ID)
-                    </label>
-                    <input
-                      id="syncLmsUsername"
-                      type="text"
-                      value={lmsUsername}
-                      onChange={(e) => setLmsUsername(e.target.value)}
-                      placeholder={registerNumber.trim() || 'Register number or college email'}
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                    />
-                    {fieldErrors.lmsUsername ? (
-                      <p className="mt-1 text-xs text-red-700 dark:text-red-400">{fieldErrors.lmsUsername}</p>
-                    ) : null}
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="syncLmsPassword"
-                      className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
-                    >
-                      Moodle LMS Password
-                    </label>
-                    <PasswordInput
-                      id="syncLmsPassword"
-                      value={lmsPassword}
-                      onChange={(e) => setLmsPassword(e.target.value)}
-                      placeholder="Exchanged once via sathyabama.cognibot.in"
-                      toggleLabel="Moodle LMS password"
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                    />
-                    {fieldErrors.lmsPassword ? (
-                      <p className="mt-1 text-xs text-red-700 dark:text-red-400">{fieldErrors.lmsPassword}</p>
-                    ) : null}
-                  </div>
-                </>
-              ) : (
+              <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={useSamePasswordForLms}
+                  onChange={(e) => setUseSamePasswordForLms(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-slate-300 dark:border-slate-700 text-emerald-600 focus:ring-emerald-600 cursor-pointer"
+                />
+                <span>Use same password as College ERP</span>
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label
-                    htmlFor="syncLmsToken"
+                    htmlFor="syncLmsUsername"
                     className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
                   >
-                    Moodle Web-Service Token
+                    Moodle Username (optional if same)
                   </label>
-                  <PasswordInput
-                    id="syncLmsToken"
-                    value={lmsToken}
-                    onChange={(e) => setLmsToken(e.target.value)}
-                    placeholder="Paste Moodle mobile web service key"
-                    toggleLabel="Moodle web-service token"
+                  <input
+                    id="syncLmsUsername"
+                    type="text"
+                    value={lmsUsername}
+                    onChange={(e) => setLmsUsername(e.target.value)}
+                    placeholder={registerNumber.trim() || 'Register number or college email'}
                     className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                   />
-                  {fieldErrors.lmsToken ? (
-                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">{fieldErrors.lmsToken}</p>
+                  {fieldErrors.lmsUsername ? (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">{fieldErrors.lmsUsername}</p>
                   ) : null}
                 </div>
-              )}
+                <div>
+                  <label
+                    htmlFor="syncLmsPassword"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    Moodle LMS Password
+                  </label>
+                  <PasswordInput
+                    id="syncLmsPassword"
+                    value={useSamePasswordForLms ? erpPassword : lmsPassword}
+                    disabled={useSamePasswordForLms}
+                    onChange={(e) => setLmsPassword(e.target.value)}
+                    placeholder={useSamePasswordForLms ? 'Using ERP password' : 'Verified via sathyabama.cognibot.in'}
+                    toggleLabel="Moodle LMS password"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 disabled:opacity-60"
+                  />
+                  {fieldErrors.lmsPassword ? (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">{fieldErrors.lmsPassword}</p>
+                  ) : null}
+                </div>
+              </div>
             </div>
           </div>
 

@@ -1,17 +1,14 @@
-import { useEffect, useMemo, useState, type ClipboardEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   Calendar,
   CalendarClock,
-  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  ClipboardPaste,
   Clock,
   CloudCheck,
-  Copy,
-  ExternalLink,
+  Lock,
   PenLine,
   Plus,
   RefreshCw,
@@ -20,7 +17,6 @@ import {
   Trash2,
   TrendingUp,
   XCircle,
-  Zap,
 } from 'lucide-react';
 import {
   buildDailyAttendanceLog,
@@ -40,14 +36,10 @@ import {
   writeManualAttendanceSubjects,
   type AttendanceColorBand,
 } from '../core/attendanceCalculator';
-import {
-  buildErpDirectSyncSnippet,
-  extractErpAccessToken,
-  formatExtractedTokenSummary,
-} from '../core/erpTokenHelper';
-import type { AttendanceSubject, NavSection, SessionUser, TimetableSlot } from '../core/types';
+import type { AttendanceSubject, ErpUserRole, NavSection, SessionUser, TimetableSlot } from '../core/types';
 import { AttendanceRing } from './AttendanceRing';
 import type { SectionState } from './OverviewView';
+import { PasswordInput } from './PasswordInput';
 import { SectionError, SectionSkeleton, StaleBanner } from './SectionNotice';
 
 interface AttendanceViewProps {
@@ -60,7 +52,11 @@ interface AttendanceViewProps {
   onChangeTarget: (next: number) => void;
   onNavigate?: (section: NavSection) => void;
   onRetry: () => void;
-  onDirectErpTokenSync?: (rawTokenInput: string) => Promise<{ ok: boolean; message: string }>;
+  onDirectErpPasswordSync?: (input: {
+    registerNumber: string;
+    erpPassword: string;
+    erpRole?: ErpUserRole;
+  }) => Promise<{ ok: boolean; message: string }>;
 }
 
 interface SimDelta {
@@ -109,7 +105,7 @@ export function AttendanceView({
   onChangeTarget,
   onNavigate,
   onRetry,
-  onDirectErpTokenSync,
+  onDirectErpPasswordSync,
 }: AttendanceViewProps) {
   const userStorageKey = user?.registerNumber || 'demo';
   const [simMap, setSimMap] = useState<Record<string, SimDelta>>({});
@@ -117,16 +113,16 @@ export function AttendanceView({
   const [showAllDays, setShowAllDays] = useState(false);
   const [bandFilter, setBandFilter] = useState<BandFilter>('all');
 
-  // Direct erp.sathyabama.ac.in auto-sync panel state
+  // Direct erp.sathyabama.ac.in password sign-in & sync panel state
   const [erpDirectOpen, setErpDirectOpen] = useState(false);
-  const [erpTokenDraft, setErpTokenDraft] = useState('');
+  const [erpRoleDraft, setErpRoleDraft] = useState<ErpUserRole>(user?.erpRole ?? 'student');
+  const [erpRegDraft, setErpRegDraft] = useState(user?.registerNumber ?? '');
+  const [erpPasswordDraft, setErpPasswordDraft] = useState('');
   const [erpDirectBusy, setErpDirectBusy] = useState(false);
   const [erpDirectNotice, setErpDirectNotice] = useState<{
     tone: 'info' | 'success' | 'error';
     text: string;
   } | null>(null);
-  const [copiedDirectScript, setCopiedDirectScript] = useState(false);
-  const [awaitingErpTabReturn, setAwaitingErpTabReturn] = useState(false);
 
   // Manual attendance entry state (stored strictly locally; never alters ERP records)
   const [manualSubjects, setManualSubjects] = useState<AttendanceSubject[]>(() =>
@@ -144,121 +140,56 @@ export function AttendanceView({
     setManualSubjects(readManualAttendanceSubjects(userStorageKey));
   }, [userStorageKey]);
 
-  async function triggerDirectErpSync(rawText: string) {
-    if (!onDirectErpTokenSync) return;
-    const extracted = extractErpAccessToken(rawText);
-    if (!extracted.token) {
+  useEffect(() => {
+    if (user?.registerNumber) {
+      setErpRegDraft(user.registerNumber);
+    }
+    if (user?.erpRole) {
+      setErpRoleDraft(user.erpRole);
+    }
+  }, [user?.registerNumber, user?.erpRole]);
+
+  async function handleDirectErpPasswordSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!onDirectErpPasswordSync) return;
+    const trimmedReg = erpRegDraft.trim();
+    if (!trimmedReg || trimmedReg.length < 4) {
       setErpDirectNotice({
         tone: 'error',
-        text: 'No valid ERP Access-Token detected. Sign in on erp.sathyabama.ac.in first, then run the Direct Sync script or copy your Access-Token.',
+        text: 'Enter your Sathyabama Register Number or ERP ID to sign in.',
       });
       return;
     }
-    setErpTokenDraft(extracted.token);
+    if (!erpPasswordDraft) {
+      setErpDirectNotice({
+        tone: 'error',
+        text: 'Enter your College ERP password to connect and sync attendance.',
+      });
+      return;
+    }
+
+    const passwordToSend = erpPasswordDraft;
+    setErpPasswordDraft('');
     setErpDirectBusy(true);
     setErpDirectNotice({
       tone: 'info',
-      text: `${formatExtractedTokenSummary(extracted)} — syncing your live SIST attendance automatically...`,
+      text: 'Signing into erp.sathyabama.ac.in and syncing your live attendance...',
     });
     try {
-      const outcome = await onDirectErpTokenSync(extracted.token);
+      const outcome = await onDirectErpPasswordSync({
+        registerNumber: trimmedReg,
+        erpPassword: passwordToSend,
+        erpRole: erpRoleDraft,
+      });
       setErpDirectNotice({
         tone: outcome.ok ? 'success' : 'error',
         text: outcome.message,
       });
       if (outcome.ok) {
-        setErpTokenDraft('');
-        setAwaitingErpTabReturn(false);
+        setErpDirectOpen(false);
       }
     } finally {
       setErpDirectBusy(false);
-    }
-  }
-
-  // Silently detect copied ERP Access-Token when student returns from erp.sathyabama.ac.in
-  useEffect(() => {
-    if (!awaitingErpTabReturn || !onDirectErpTokenSync) return;
-    let handled = false;
-    const onTabReturn = () => {
-      if (handled || document.visibilityState === 'hidden') return;
-      handled = true;
-      setAwaitingErpTabReturn(false);
-      setErpDirectOpen(true);
-      if (navigator.clipboard?.readText) {
-        navigator.clipboard
-          .readText()
-          .then((clipText) => {
-            const extracted = extractErpAccessToken(clipText);
-            if (extracted.token) {
-              void triggerDirectErpSync(clipText);
-            } else {
-              setErpDirectNotice({
-                tone: 'info',
-                text: 'Back from erp.sathyabama.ac.in? Click Paste & Auto-Sync below or run the 1-click Direct Sync script in ERP Console.',
-              });
-            }
-          })
-          .catch(() => {
-            setErpDirectNotice({
-              tone: 'info',
-              text: 'Back from erp.sathyabama.ac.in? Click Paste & Auto-Sync below to import your Access-Token.',
-            });
-          });
-      }
-    };
-    window.addEventListener('focus', onTabReturn);
-    document.addEventListener('visibilitychange', onTabReturn);
-    return () => {
-      window.removeEventListener('focus', onTabReturn);
-      document.removeEventListener('visibilitychange', onTabReturn);
-    };
-  }, [awaitingErpTabReturn, onDirectErpTokenSync]);
-
-  async function handleCopyDirectSyncScript() {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://localhost:3000';
-    const script = buildErpDirectSyncSnippet(origin, '/attendance');
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(script);
-        setCopiedDirectScript(true);
-        setErpDirectNotice({
-          tone: 'info',
-          text: 'Copied Direct Sync script. On erp.sathyabama.ac.in, open DevTools Console (F12), paste & press Enter — it redirects right back here and syncs automatically.',
-        });
-        window.setTimeout(() => setCopiedDirectScript(false), 3500);
-        return;
-      }
-    } catch {
-      // Fallback text below
-    }
-    setErpDirectNotice({ tone: 'info', text: `Run in erp.sathyabama.ac.in Console (F12): ${script}` });
-  }
-
-  async function handlePasteClipboardAndSync() {
-    if (!navigator.clipboard?.readText) {
-      setErpDirectNotice({
-        tone: 'info',
-        text: 'Press Ctrl+V / Cmd+V in the Access-Token box below to auto-sync immediately.',
-      });
-      return;
-    }
-    try {
-      const clipText = await navigator.clipboard.readText();
-      await triggerDirectErpSync(clipText);
-    } catch {
-      setErpDirectNotice({
-        tone: 'info',
-        text: 'Allow clipboard access or paste directly into the Access-Token box below to auto-sync.',
-      });
-    }
-  }
-
-  function handleDirectTokenPaste(e: ClipboardEvent<HTMLInputElement>) {
-    const pasted = e.clipboardData?.getData('text') ?? '';
-    const extracted = extractErpAccessToken(pasted);
-    if (extracted.token) {
-      e.preventDefault();
-      void triggerDirectErpSync(pasted);
     }
   }
 
@@ -492,7 +423,7 @@ export function AttendanceView({
             </button>
           ) : null}
 
-          {onDirectErpTokenSync ? (
+          {onDirectErpPasswordSync ? (
             <button
               type="button"
               onClick={() => setErpDirectOpen((open) => !open)}
@@ -503,8 +434,8 @@ export function AttendanceView({
                   : 'border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/35 text-blue-800 dark:text-blue-200 hover:bg-blue-100 dark:hover:bg-blue-900/40'
               }`}
             >
-              <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-              {isLiveErp ? 'Re-Sync ERP Direct' : 'Sign in on ERP & Auto-Sync'}
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              {isLiveErp ? 'Reconnect ERP Session' : 'Sign in to College ERP'}
             </button>
           ) : onNavigate && !isLiveErp ? (
             <button
@@ -533,22 +464,22 @@ export function AttendanceView({
         </div>
       </section>
 
-      {/* Direct erp.sathyabama.ac.in Sign-In & Automatic Access-Token Sync Panel */}
-      {erpDirectOpen && onDirectErpTokenSync ? (
+      {/* Direct College ERP Password Sign-In & Live Attendance Sync Panel */}
+      {erpDirectOpen && onDirectErpPasswordSync ? (
         <section
-          aria-label="Direct erp.sathyabama.ac.in sign-in and automatic sync"
+          aria-label="Direct College ERP password sign-in and attendance sync"
           className="rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/60 dark:bg-blue-950/25 p-5 space-y-4"
         >
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <Zap className="h-4 w-4 text-blue-700 dark:text-blue-400 shrink-0" aria-hidden="true" />
+                <Lock className="h-4 w-4 text-blue-700 dark:text-blue-400 shrink-0" aria-hidden="true" />
                 <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-50">
-                  Direct Sign-In on erp.sathyabama.ac.in &amp; Auto-Sync
+                  Sign in to College ERP &amp; Sync Attendance
                 </h3>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                Sign in directly on <span className="font-mono font-medium">erp.sathyabama.ac.in</span>, then run the 1-click Direct Sync script in ERP Console (F12) to jump straight back here and sync your attendance automatically — or copy your <span className="font-mono">Access-Token</span> and return to this tab for automatic detection.
+                Enter your <span className="font-mono font-medium">erp.sathyabama.ac.in</span> register number and password to authenticate directly on the server and pull live subject-wise &amp; daily attendance. Your password is discarded immediately after sign-in.
               </p>
             </div>
             <button
@@ -560,68 +491,72 @@ export function AttendanceView({
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <a
-              href="https://erp.sathyabama.ac.in/account/login"
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setAwaitingErpTabReturn(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 px-3.5 py-2 text-xs font-medium text-white transition-colors"
-            >
-              1. Sign in on erp.sathyabama.ac.in
-              <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            </a>
+          <form onSubmit={(e) => void handleDirectErpPasswordSubmit(e)} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+            <div className="sm:col-span-3">
+              <label
+                htmlFor="attendance-erp-role"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+              >
+                Account Type
+              </label>
+              <select
+                id="attendance-erp-role"
+                value={erpRoleDraft}
+                onChange={(e) => setErpRoleDraft(e.target.value as ErpUserRole)}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+              >
+                <option value="student">Student</option>
+                <option value="staff">Staff</option>
+                <option value="new-admission">New Admission</option>
+                <option value="parent">Parent</option>
+              </select>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => void handleCopyDirectSyncScript()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-medium text-blue-900 dark:text-blue-200 hover:bg-blue-50 dark:hover:bg-blue-950/60 transition-colors cursor-pointer"
-            >
-              {copiedDirectScript ? (
-                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-              ) : (
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              {copiedDirectScript ? '2. Direct Sync Script Copied' : '2. Copy Direct Auto-Sync Script'}
-            </button>
+            <div className="sm:col-span-3">
+              <label
+                htmlFor="attendance-erp-reg"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+              >
+                {erpRoleDraft === 'staff' ? 'Staff ID / Email' : 'Register Number'}
+              </label>
+              <input
+                id="attendance-erp-reg"
+                type="text"
+                autoComplete="username"
+                value={erpRegDraft}
+                onChange={(e) => setErpRegDraft(e.target.value)}
+                placeholder={erpRoleDraft === 'staff' ? 'faculty@sathyabama.ac.in' : 'e.g. 42110482'}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+              />
+            </div>
 
-            <button
-              type="button"
-              disabled={erpDirectBusy}
-              onClick={() => void handlePasteClipboardAndSync()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 px-3.5 py-2 text-xs font-medium text-white transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />
-              {erpDirectBusy ? 'Syncing ERP...' : 'Paste Token & Auto-Sync'}
-            </button>
-          </div>
+            <div className="sm:col-span-4">
+              <label
+                htmlFor="attendance-erp-password"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+              >
+                ERP Password <span className="font-normal text-slate-400">· Never stored</span>
+              </label>
+              <PasswordInput
+                id="attendance-erp-password"
+                autoComplete="current-password"
+                value={erpPasswordDraft}
+                onChange={(e) => setErpPasswordDraft(e.target.value)}
+                placeholder="Enter College ERP password"
+                toggleLabel="College ERP password"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+              />
+            </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void triggerDirectErpSync(erpTokenDraft);
-            }}
-            className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
-          >
-            <label htmlFor="attendance-direct-erp-token" className="sr-only">
-              Paste ERP Access-Token to auto-sync
-            </label>
-            <input
-              id="attendance-direct-erp-token"
-              type="password"
-              value={erpTokenDraft}
-              onChange={(e) => setErpTokenDraft(e.target.value)}
-              onPaste={handleDirectTokenPaste}
-              placeholder="Paste Access-Token, header, JSON, or cURL — auto-syncs immediately on paste"
-              className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-            />
-            <button
-              type="submit"
-              disabled={erpDirectBusy || !erpTokenDraft.trim()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-slate-200 px-3.5 py-2 text-xs font-medium text-white dark:text-slate-900 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
-            >
-              Verify &amp; Sync Attendance
-            </button>
+            <div className="sm:col-span-2">
+              <button
+                type="submit"
+                disabled={erpDirectBusy || !erpRegDraft.trim() || !erpPasswordDraft}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 px-3 py-2 text-xs font-medium text-white transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
+              >
+                {erpDirectBusy ? 'Syncing...' : 'Sign in & Sync'}
+              </button>
+            </div>
           </form>
 
           {erpDirectNotice ? (
@@ -990,7 +925,21 @@ export function AttendanceView({
       {section.loading && !section.envelope && manualSubjects.length === 0 ? (
         <SectionSkeleton rows={5} />
       ) : section.error && !section.envelope && manualSubjects.length === 0 ? (
-        <SectionError sectionName="Attendance" message={section.error} onRetry={onRetry} />
+        <div className="space-y-3">
+          <SectionError sectionName="Attendance" message={section.error} onRetry={onRetry} />
+          {onDirectErpPasswordSync && !erpDirectOpen ? (
+            <div className="flex justify-start">
+              <button
+                type="button"
+                onClick={() => setErpDirectOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 px-4 py-2 text-xs font-medium text-white transition-colors cursor-pointer"
+              >
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                Sign in to College ERP with Password
+              </button>
+            </div>
+          ) : null}
+        </div>
       ) : activeSubjects.length === 0 ? (
         <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center space-y-3">
           <p className="text-sm text-slate-600 dark:text-slate-400">

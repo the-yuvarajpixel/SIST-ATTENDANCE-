@@ -4,7 +4,7 @@ import {
 } from './sistGpaEngine';
 import type { ResultsPayload, SubjectCaeMark } from './types';
 
-export type CourseAssessmentScheme = 'theory' | 'practical';
+export type CourseAssessmentScheme = 'theory' | 'practical' | 'project' | 'custom';
 
 export const THEORY_MAX = {
   cae1: 50,
@@ -23,6 +23,16 @@ export const PRACTICAL_MAX = {
   modelPracticalConverted: 20,
   internal: 50,
   endSemPractical: 50,
+  total: 100,
+  eseMinPassRaw: 15, // 30% of 50
+} as const;
+
+export const PROJECT_MAX = {
+  review1: 20,
+  review2: 20,
+  guideAssessment: 10,
+  internal: 50,
+  vivaVoce: 50,
   total: 100,
   eseMinPassRaw: 15, // 30% of 50
 } as const;
@@ -47,6 +57,10 @@ export interface TheoryMarksInput {
   cae2: number | null;
   assignment: number | null;
   eseMarks: number | null;
+  /** Optional configurable assessment maxima (defaults: 50, 50, 100) */
+  cae1Maximum?: number;
+  cae2Maximum?: number;
+  assignmentMaximum?: number;
   /**
    * When ERP already returns a pre-scaled internal mark out of 50, pass it here
    * with `erpPreScaledInternal: true` so marks are never converted twice.
@@ -66,16 +80,40 @@ export interface PracticalMarksInput {
   officialGrade?: SistGradeLetter | null;
 }
 
+export interface ProjectMarksInput {
+  review1: number | null; // out of 20
+  review2: number | null; // out of 20
+  guideAssessment: number | null; // out of 10
+  vivaVoce: number | null; // out of 50 (minimum 30% = 15 to pass)
+  erpInternalMarks?: number | null;
+  erpPreScaledInternal?: boolean;
+  officialGrade?: SistGradeLetter | null;
+}
+
+export interface CustomMarksInput {
+  internalMarks: number | null;
+  internalMax?: number;
+  externalMarks: number | null;
+  externalMax?: number;
+  erpInternalMarks?: number | null;
+  erpPreScaledInternal?: boolean;
+  officialGrade?: SistGradeLetter | null;
+}
+
 export interface CalculatedMarksBreakdown {
   scheme: CourseAssessmentScheme;
+  calculationMode: 'erp-provided' | 'regulation-local';
   cae1Converted: number | null;
   cae2Converted: number | null;
   assignmentConverted: number | null;
   modelConverted: number | null;
   internalMarks: number | null;
+  internalMax: number;
   internalComplete: boolean;
   externalMarks: number | null;
+  externalMax: number;
   totalMarks: number | null;
+  totalMax: number;
   finalComplete: boolean;
   predictedGrade: SistGradeLetter | null;
   predictedGradePoints: number | null;
