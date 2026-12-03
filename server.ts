@@ -463,9 +463,9 @@ export function createApp() {
               erpErr instanceof LiveUpstreamError &&
               erpErr.code === 'erp_browser_login_required'
             ) {
-              // Keep the verified Moodle LMS live session if ERP requests an interactive OTP or browser challenge.
+              // Keep the verified Moodle LMS live session if ERP requests Cloudflare Turnstile or OTP verification.
               partialWarning =
-                'Moodle LMS connected and synced! College ERP requested additional verification on erp.sathyabama.ac.in — retry signing in with your ERP password from Attendance or Sync ERP & LMS.';
+                'Moodle LMS connected and synced! College ERP requires Cloudflare Turnstile verification on erp.sathyabama.ac.in — connect ERP anytime using Browser Session Sync (Access-Token) from Sync ERP & LMS or Attendance.';
             } else {
               throw erpErr;
             }
@@ -574,11 +574,17 @@ export function createApp() {
 
     const body = (req.body ?? {}) as Record<string, unknown>;
     const erpRole: ErpUserRole = body.erpRole ? parseErpRole(body.erpRole) : (session.erpRole ?? 'student');
+    let incomingErpToken = normalizePastedToken(body.erpToken);
+    const extractedErpHint = incomingErpToken ? extractErpAccessToken(incomingErpToken) : null;
+    if (extractedErpHint?.token) {
+      incomingErpToken = extractedErpHint.token;
+    }
     const nextRegRaw =
       typeof body.registerNumber === 'string' && body.registerNumber.trim()
         ? body.registerNumber.trim()
-        : session.registerNumber;
-    let incomingErpToken = normalizePastedToken(body.erpToken);
+        : extractedErpHint?.registerNumber && isValidPortalId(extractedErpHint.registerNumber, erpRole)
+          ? extractedErpHint.registerNumber
+          : session.registerNumber;
     const erpUsername = typeof body.erpUsername === 'string' ? body.erpUsername.trim() : '';
     const erpPassword = typeof body.erpPassword === 'string' ? body.erpPassword : '';
     const usingErpCreds = Boolean(erpUsername || erpPassword);
@@ -596,7 +602,7 @@ export function createApp() {
           : 'ID must be 4–20 letters, digits, hyphens, or underscores without spaces.';
     }
     if (!incomingErpToken && !usingErpCreds && !incomingLmsToken && !usingMoodleCreds) {
-      fieldErrors.erpPassword = 'Enter your College ERP or Moodle LMS password to connect.';
+      fieldErrors.erpPassword = 'Enter your College ERP Access-Token, ERP password, or Moodle LMS password to connect.';
     }
     if (usingErpCreds) {
       const effectiveErpUser = erpUsername || nextRegRaw;
@@ -665,7 +671,7 @@ export function createApp() {
             erpErr.code === 'erp_browser_login_required'
           ) {
             partialWarning =
-              'Moodle LMS connected! College ERP requested additional verification on erp.sathyabama.ac.in — retry signing in with your ERP password below.';
+              'Moodle LMS connected! College ERP requires Cloudflare Turnstile verification on erp.sathyabama.ac.in — connect ERP using Browser Session Sync (Access-Token) below.';
           } else {
             throw erpErr;
           }
@@ -679,7 +685,7 @@ export function createApp() {
 
       let resolvedRegisterNumber = nextRegisterNumber;
       if (incomingErpToken && !erpExchangedFromLogin) {
-        const erpHint = extractErpAccessToken(incomingErpToken);
+        const erpHint = extractedErpHint ?? extractErpAccessToken(incomingErpToken);
         if (erpHint.token) {
           incomingErpToken = erpHint.token;
         }
@@ -1216,6 +1222,10 @@ export function createApp() {
           return;
         }
         let verifiedToken = rawErpToken;
+        const extractedCaeHint = verifiedToken ? extractErpAccessToken(verifiedToken) : null;
+        if (extractedCaeHint?.token) {
+          verifiedToken = extractedCaeHint.token;
+        }
         let verifiedName: string | undefined;
         let verifiedStudentId: string | undefined;
 

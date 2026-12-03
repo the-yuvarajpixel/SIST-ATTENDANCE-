@@ -83,7 +83,7 @@ test('exchangeErpCredentialsForToken posts JSON credentials with official origin
 
   assert.equal(result.token, 'eyJhbGciOiJIUzI1NiJ9.erp_auto_token');
   assert.equal(result.studentName, 'Kavya Nair');
-  assert.equal(capturedUrl, 'https://erp.sathyabama.ac.in/erp/api/v1.0/MasterStudent/login_sec1');
+  assert.equal(capturedUrl, 'https://erp.sathyabama.ac.in/erp/api/v1.0/MasterStudent/login_stu');
   assert.equal(capturedInit?.method, 'POST');
   assert.equal(capturedInit?.redirect, 'error');
   const sentHeaders = (capturedInit?.headers ?? {}) as Record<string, string>;
@@ -98,6 +98,33 @@ test('exchangeErpCredentialsForToken posts JSON credentials with official origin
   assert.equal(typeof sentBody.CapchaKey, 'string');
   assert.equal(sentBody.CapchaKey.length, 48);
 
+  // Fallback to legacy MasterStudent/login_sec1 when login_stu returns 404 on older gateways
+  const fallbackUrls: string[] = [];
+  const fallbackResult = await exchangeErpCredentialsForToken('42110482', 'erp-secret-pass', {
+    fetchImpl: async (input) => {
+      const url = String(input);
+      fallbackUrls.push(url);
+      if (url.endsWith('/login_stu')) {
+        return jsonResponse({ success: false, message: 'Not Found' }, 404);
+      }
+      return jsonResponse({
+        status: 1,
+        responseData: {
+          login: {
+            accessToken: 'eyJhbGciOiJIUzI1NiJ9.legacy_fallback_token',
+            StudentName: 'Kavya Nair',
+          },
+        },
+      });
+    },
+    env: { ERP_BASE_URL: 'https://erp.sathyabama.ac.in' },
+  });
+  assert.equal(fallbackResult.token, 'eyJhbGciOiJIUzI1NiJ9.legacy_fallback_token');
+  assert.deepEqual(fallbackUrls, [
+    'https://erp.sathyabama.ac.in/erp/api/v1.0/MasterStudent/login_stu',
+    'https://erp.sathyabama.ac.in/erp/api/v1.0/MasterStudent/login_sec1',
+  ]);
+
   await assert.rejects(
     () =>
       exchangeErpCredentialsForToken('42110482', 'wrong', {
@@ -105,7 +132,7 @@ test('exchangeErpCredentialsForToken posts JSON credentials with official origin
           jsonResponse(
             {
               success: false,
-              message: 'Warning: This is not an official ERP portal.',
+              message: 'Login Failed',
             },
             403
           ),
@@ -116,6 +143,7 @@ test('exchangeErpCredentialsForToken posts JSON credentials with official origin
       err.status === 403 &&
       err.code === 'erp_browser_login_required' &&
       err.field === 'erpPassword' &&
+      /Browser Session Sync/i.test(err.message) &&
       /erp\.sathyabama\.ac\.in/i.test(err.message)
   );
 });

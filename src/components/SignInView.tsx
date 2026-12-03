@@ -19,6 +19,7 @@ import {
   saveRememberedCredentials,
 } from '../lib/deviceCrypto';
 import { AppFooter } from './AppFooter';
+import { ErpBrowserSessionHelper } from './ErpBrowserSessionHelper';
 import { PasswordInput } from './PasswordInput';
 
 interface SignInViewProps {
@@ -91,6 +92,8 @@ export function SignInView({
   const [liveAdapters, setLiveAdapters] = useState<LiveAdaptersSummary | null>(null);
   const [registerNumber, setRegisterNumber] = useState('');
   const [name, setName] = useState('');
+  const [erpAuthMethod, setErpAuthMethod] = useState<'token' | 'password'>('token');
+  const [erpTokenInput, setErpTokenInput] = useState('');
   const [erpUsername, setErpUsername] = useState('');
   const [erpPassword, setErpPassword] = useState('');
   const [lmsUsername, setLmsUsername] = useState('');
@@ -157,6 +160,7 @@ export function SignInView({
     const rawReg = registerNumber.trim();
     const rawLmsUser = lmsUsername.trim();
     const rawErpUser = erpUsername.trim();
+    const rawErpToken = erpTokenInput.trim();
 
     const inferredReg =
       rawReg ||
@@ -165,12 +169,14 @@ export function SignInView({
 
     const resolvedErpUsername = (rawErpUser || inferredReg).trim();
     const resolvedLmsUsername = (rawLmsUser || inferredReg).trim();
-    const effectiveLmsPassword = useSamePasswordForLms ? erpPassword : lmsPassword;
+    const effectiveLmsPassword = useSamePasswordForLms && erpAuthMethod === 'password' ? erpPassword : lmsPassword;
 
-    const wantsErpAuth = Boolean(erpPassword || rawErpUser);
-    const wantsLmsAuth = Boolean(effectiveLmsPassword || rawLmsUser);
+    const wantsErpToken = mode === 'live' && erpAuthMethod === 'token' && Boolean(rawErpToken);
+    const wantsErpPassword = mode === 'live' && erpAuthMethod === 'password' && Boolean(erpPassword || rawErpUser);
+    const wantsLmsAuth = mode === 'live' && Boolean(effectiveLmsPassword || rawLmsUser);
 
-    if (!inferredReg || !isValidPortalId(inferredReg, erpRole)) {
+    const allowServerResolvedReg = mode === 'live' && wantsErpToken;
+    if ((!inferredReg && !allowServerResolvedReg) || (inferredReg && !isValidPortalId(inferredReg, erpRole))) {
       nextFieldErrors.registerNumber =
         erpRole === 'staff'
           ? 'Enter a valid official email (e.g. faculty@sathyabama.ac.in) or staff ID.'
@@ -178,11 +184,16 @@ export function SignInView({
     }
 
     if (mode === 'live') {
-      if (!wantsErpAuth && !wantsLmsAuth) {
-        nextFieldErrors.erpPassword =
-          'Enter your College ERP password and/or your Moodle LMS password to sign in.';
+      if (!wantsErpToken && !wantsErpPassword && !wantsLmsAuth) {
+        if (erpAuthMethod === 'token') {
+          nextFieldErrors.erpToken =
+            'Paste your verified ERP Access-Token from erp.sathyabama.ac.in (or enter Moodle LMS credentials below).';
+        } else {
+          nextFieldErrors.erpPassword =
+            'Enter your College ERP password and/or your Moodle LMS password to sign in.';
+        }
       }
-      if (wantsErpAuth && !erpPassword) {
+      if (wantsErpPassword && !erpPassword) {
         nextFieldErrors.erpPassword = `Enter your ${roleMeta.label} ERP password.`;
       }
       if (wantsLmsAuth && !effectiveLmsPassword) {
@@ -202,19 +213,20 @@ export function SignInView({
 
     try {
       const res = await api.login({
-        registerNumber: inferredReg,
+        registerNumber: inferredReg || undefined,
         name: name.trim() || undefined,
         mode,
         erpRole,
-        erpUsername: mode === 'live' && wantsErpAuth ? resolvedErpUsername : undefined,
-        erpPassword: mode === 'live' && wantsErpAuth ? erpPassToSend : undefined,
-        lmsUsername: mode === 'live' && wantsLmsAuth ? resolvedLmsUsername : undefined,
-        lmsPassword: mode === 'live' && wantsLmsAuth ? lmsPassToSend : undefined,
+        erpToken: wantsErpToken ? rawErpToken : undefined,
+        erpUsername: wantsErpPassword ? resolvedErpUsername : undefined,
+        erpPassword: wantsErpPassword ? erpPassToSend : undefined,
+        lmsUsername: wantsLmsAuth ? resolvedLmsUsername : undefined,
+        lmsPassword: wantsLmsAuth ? lmsPassToSend : undefined,
       });
       if (rememberDeviceId) {
-        // Security: only non-sensitive Register Number and role are remembered — never passwords.
+        // Security: only non-sensitive Register Number and role are remembered — never passwords or tokens.
         await saveRememberedCredentials({
-          registerNumber: inferredReg,
+          registerNumber: res.user.registerNumber || inferredReg,
           erpRole,
           mode,
         });
@@ -222,6 +234,7 @@ export function SignInView({
         await clearRememberedCredentials();
       }
       setErpPassword('');
+      setErpTokenInput('');
       setLmsPassword('');
       onSignedIn(res.user, res.warning);
     } catch (err) {
@@ -405,7 +418,19 @@ export function SignInView({
                 >
                   <p className="leading-relaxed">{formError}</p>
                   {formErrorCode === 'erp_browser_login_required' ? (
-                    <div className="pt-0.5 flex flex-wrap items-center gap-3">
+                    <div className="pt-1 flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setErpAuthMethod('token');
+                          setFormError(null);
+                          setFormErrorCode(null);
+                          setFieldErrors({});
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer"
+                      >
+                        Switch to Browser Session Sync
+                      </button>
                       <a
                         href={erpLoginUrl}
                         target="_blank"
@@ -416,7 +441,7 @@ export function SignInView({
                         <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                       </a>
                       <span className="text-[11px] text-red-700/90 dark:text-red-300/90">
-                        You can still sign in with Moodle LMS below while ERP verification is active.
+                        You can also sign in with Moodle LMS independently below.
                       </span>
                     </div>
                   ) : null}
@@ -552,7 +577,7 @@ export function SignInView({
                 </div>
               ) : (
                 <div className="space-y-3.5">
-                  {/* 1. College ERP Direct Password Login */}
+                  {/* 1. College ERP Authentication */}
                   <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 p-3.5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
@@ -561,7 +586,7 @@ export function SignInView({
                         </span>
                         <span className="ml-2 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
                           <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          Direct Password Sign-In
+                          {erpAuthMethod === 'token' ? 'Turnstile-Safe Browser Session' : 'Direct Password'}
                         </span>
                       </div>
                       <a
@@ -575,56 +600,115 @@ export function SignInView({
                       </a>
                     </div>
 
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Syncs subject-wise &amp; daily attendance, timetable, CAE marks, semester results, and profile as <strong className="text-slate-700 dark:text-slate-300">{roleMeta.label}</strong>.
-                    </p>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label
-                          htmlFor="erpUsername"
-                          className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
-                        >
-                          ERP {roleMeta.idLabel} (optional if same)
-                        </label>
-                        <input
-                          id="erpUsername"
-                          name="erpUsername"
-                          type="text"
-                          autoComplete="username"
-                          value={erpUsername}
-                          onChange={(e) => setErpUsername(e.target.value)}
-                          placeholder={registerNumber.trim() || roleMeta.idPlaceholder}
-                          aria-invalid={Boolean(fieldErrors.erpUsername)}
-                          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                        />
-                        {fieldErrors.erpUsername ? (
-                          <p className="mt-1 text-xs text-red-700 dark:text-red-400">{fieldErrors.erpUsername}</p>
-                        ) : null}
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="erpPassword"
-                          className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
-                        >
-                          ERP Password
-                        </label>
-                        <PasswordInput
-                          id="erpPassword"
-                          name="erpPassword"
-                          autoComplete="current-password"
-                          value={erpPassword}
-                          onChange={(e) => setErpPassword(e.target.value)}
-                          placeholder="Enter College ERP password"
-                          toggleLabel="ERP password"
-                          aria-invalid={Boolean(fieldErrors.erpPassword)}
-                          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                        />
-                        {fieldErrors.erpPassword ? (
-                          <p className="mt-1 text-xs text-red-700 dark:text-red-400">{fieldErrors.erpPassword}</p>
-                        ) : null}
-                      </div>
+                    <div
+                      role="tablist"
+                      aria-label="College ERP sign-in method"
+                      className="grid grid-cols-2 gap-1 rounded-lg bg-slate-200/70 dark:bg-slate-800/80 p-1"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={erpAuthMethod === 'token'}
+                        onClick={() => {
+                          setErpAuthMethod('token');
+                          setFieldErrors({});
+                          setFormError(null);
+                          setFormErrorCode(null);
+                        }}
+                        className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                          erpAuthMethod === 'token'
+                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        Browser Session (Recommended)
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={erpAuthMethod === 'password'}
+                        onClick={() => {
+                          setErpAuthMethod('password');
+                          setFieldErrors({});
+                          setFormError(null);
+                          setFormErrorCode(null);
+                        }}
+                        className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                          erpAuthMethod === 'password'
+                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        Direct Password
+                      </button>
                     </div>
+
+                    {erpAuthMethod === 'token' ? (
+                      <ErpBrowserSessionHelper
+                        inputId="signInErpToken"
+                        erpHost={erpHost}
+                        targetPath="/attendance"
+                        value={erpTokenInput}
+                        onChange={setErpTokenInput}
+                        onDetectedRegisterNumber={(detected) => {
+                          if (!registerNumber.trim()) setRegisterNumber(detected);
+                        }}
+                        error={fieldErrors.erpToken}
+                      />
+                    ) : (
+                      <>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Attempts server-side password login for <strong className="text-slate-700 dark:text-slate-300">{roleMeta.label}</strong>. If {erpHost} requires Cloudflare Turnstile verification, switch to <strong>Browser Session</strong> above.
+                        </p>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label
+                              htmlFor="erpUsername"
+                              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+                            >
+                              ERP {roleMeta.idLabel} (optional if same)
+                            </label>
+                            <input
+                              id="erpUsername"
+                              name="erpUsername"
+                              type="text"
+                              autoComplete="username"
+                              value={erpUsername}
+                              onChange={(e) => setErpUsername(e.target.value)}
+                              placeholder={registerNumber.trim() || roleMeta.idPlaceholder}
+                              aria-invalid={Boolean(fieldErrors.erpUsername)}
+                              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                            />
+                            {fieldErrors.erpUsername ? (
+                              <p className="mt-1 text-xs text-red-700 dark:text-red-400">{fieldErrors.erpUsername}</p>
+                            ) : null}
+                          </div>
+                          <div>
+                            <label
+                              htmlFor="erpPassword"
+                              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+                            >
+                              ERP Password
+                            </label>
+                            <PasswordInput
+                              id="erpPassword"
+                              name="erpPassword"
+                              autoComplete="current-password"
+                              value={erpPassword}
+                              onChange={(e) => setErpPassword(e.target.value)}
+                              placeholder="Enter College ERP password"
+                              toggleLabel="ERP password"
+                              aria-invalid={Boolean(fieldErrors.erpPassword)}
+                              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                            />
+                            {fieldErrors.erpPassword ? (
+                              <p className="mt-1 text-xs text-red-700 dark:text-red-400">{fieldErrors.erpPassword}</p>
+                            ) : null}
+                          </div>
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   {/* 2. Moodle LMS Direct Password Login */}

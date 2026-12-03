@@ -38,6 +38,7 @@ import {
 } from '../core/attendanceCalculator';
 import type { AttendanceSubject, ErpUserRole, NavSection, SessionUser, TimetableSlot } from '../core/types';
 import { AttendanceRing } from './AttendanceRing';
+import { ErpBrowserSessionHelper } from './ErpBrowserSessionHelper';
 import type { SectionState } from './OverviewView';
 import { PasswordInput } from './PasswordInput';
 import { SectionError, SectionSkeleton, StaleBanner } from './SectionNotice';
@@ -53,10 +54,11 @@ interface AttendanceViewProps {
   onNavigate?: (section: NavSection) => void;
   onRetry: () => void;
   onDirectErpPasswordSync?: (input: {
-    registerNumber: string;
-    erpPassword: string;
+    registerNumber?: string;
+    erpPassword?: string;
+    erpToken?: string;
     erpRole?: ErpUserRole;
-  }) => Promise<{ ok: boolean; message: string }>;
+  }) => Promise<{ ok: boolean; message: string; code?: string }>;
 }
 
 interface SimDelta {
@@ -113,8 +115,10 @@ export function AttendanceView({
   const [showAllDays, setShowAllDays] = useState(false);
   const [bandFilter, setBandFilter] = useState<BandFilter>('all');
 
-  // Direct erp.sathyabama.ac.in password sign-in & sync panel state
+  // Direct erp.sathyabama.ac.in sign-in & sync panel state
   const [erpDirectOpen, setErpDirectOpen] = useState(false);
+  const [erpAuthMethod, setErpAuthMethod] = useState<'token' | 'password'>('token');
+  const [erpTokenDraft, setErpTokenDraft] = useState('');
   const [erpRoleDraft, setErpRoleDraft] = useState<ErpUserRole>(user?.erpRole ?? 'student');
   const [erpRegDraft, setErpRegDraft] = useState(user?.registerNumber ?? '');
   const [erpPasswordDraft, setErpPasswordDraft] = useState('');
@@ -122,6 +126,7 @@ export function AttendanceView({
   const [erpDirectNotice, setErpDirectNotice] = useState<{
     tone: 'info' | 'success' | 'error';
     text: string;
+    code?: string;
   } | null>(null);
 
   // Manual attendance entry state (stored strictly locally; never alters ERP records)
@@ -153,6 +158,42 @@ export function AttendanceView({
     e.preventDefault();
     if (!onDirectErpPasswordSync) return;
     const trimmedReg = erpRegDraft.trim();
+    const trimmedToken = erpTokenDraft.trim();
+
+    if (erpAuthMethod === 'token') {
+      if (!trimmedToken) {
+        setErpDirectNotice({
+          tone: 'error',
+          text: 'Paste your verified ERP Access-Token from erp.sathyabama.ac.in to connect.',
+        });
+        return;
+      }
+      setErpDirectBusy(true);
+      setErpDirectNotice({
+        tone: 'info',
+        text: 'Verifying your ERP browser session and syncing live attendance...',
+      });
+      try {
+        const outcome = await onDirectErpPasswordSync({
+          registerNumber: trimmedReg || undefined,
+          erpToken: trimmedToken,
+          erpRole: erpRoleDraft,
+        });
+        setErpDirectNotice({
+          tone: outcome.ok ? 'success' : 'error',
+          text: outcome.message,
+          code: outcome.code,
+        });
+        if (outcome.ok) {
+          setErpTokenDraft('');
+          setErpDirectOpen(false);
+        }
+      } finally {
+        setErpDirectBusy(false);
+      }
+      return;
+    }
+
     if (!trimmedReg || trimmedReg.length < 4) {
       setErpDirectNotice({
         tone: 'error',
@@ -184,6 +225,7 @@ export function AttendanceView({
       setErpDirectNotice({
         tone: outcome.ok ? 'success' : 'error',
         text: outcome.message,
+        code: outcome.code,
       });
       if (outcome.ok) {
         setErpDirectOpen(false);
@@ -464,10 +506,10 @@ export function AttendanceView({
         </div>
       </section>
 
-      {/* Direct College ERP Password Sign-In & Live Attendance Sync Panel */}
+      {/* College ERP Sign-In & Live Attendance Sync Panel */}
       {erpDirectOpen && onDirectErpPasswordSync ? (
         <section
-          aria-label="Direct College ERP password sign-in and attendance sync"
+          aria-label="College ERP sign-in and attendance sync"
           className="rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/60 dark:bg-blue-950/25 p-5 space-y-4"
         >
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
@@ -479,7 +521,7 @@ export function AttendanceView({
                 </h3>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                Enter your <span className="font-mono font-medium">erp.sathyabama.ac.in</span> register number and password to authenticate directly on the server and pull live subject-wise &amp; daily attendance. Your password is discarded immediately after sign-in.
+                Connect your <span className="font-mono font-medium">erp.sathyabama.ac.in</span> session using Turnstile-safe Browser Session Sync (recommended) or direct password login to pull live subject-wise &amp; daily attendance.
               </p>
             </div>
             <button
@@ -491,78 +533,145 @@ export function AttendanceView({
             </button>
           </div>
 
-          <form onSubmit={(e) => void handleDirectErpPasswordSubmit(e)} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-            <div className="sm:col-span-3">
-              <label
-                htmlFor="attendance-erp-role"
-                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
-              >
-                Account Type
-              </label>
-              <select
-                id="attendance-erp-role"
-                value={erpRoleDraft}
-                onChange={(e) => setErpRoleDraft(e.target.value as ErpUserRole)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-              >
-                <option value="student">Student</option>
-                <option value="staff">Staff</option>
-                <option value="new-admission">New Admission</option>
-                <option value="parent">Parent</option>
-              </select>
-            </div>
+          <div
+            role="tablist"
+            aria-label="Attendance ERP authentication method"
+            className="inline-grid grid-cols-2 gap-1 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={erpAuthMethod === 'token'}
+              onClick={() => {
+                setErpAuthMethod('token');
+                setErpDirectNotice(null);
+              }}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                erpAuthMethod === 'token'
+                  ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              Browser Session (Recommended)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={erpAuthMethod === 'password'}
+              onClick={() => {
+                setErpAuthMethod('password');
+                setErpDirectNotice(null);
+              }}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                erpAuthMethod === 'password'
+                  ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              Direct Password
+            </button>
+          </div>
 
-            <div className="sm:col-span-3">
-              <label
-                htmlFor="attendance-erp-reg"
-                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
-              >
-                {erpRoleDraft === 'staff' ? 'Staff ID / Email' : 'Register Number'}
-              </label>
-              <input
-                id="attendance-erp-reg"
-                type="text"
-                autoComplete="username"
-                value={erpRegDraft}
-                onChange={(e) => setErpRegDraft(e.target.value)}
-                placeholder={erpRoleDraft === 'staff' ? 'faculty@sathyabama.ac.in' : 'e.g. 42110482'}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-              />
-            </div>
+          <form onSubmit={(e) => void handleDirectErpPasswordSubmit(e)} className="space-y-3">
+            {erpAuthMethod === 'token' ? (
+              <div className="space-y-3">
+                <ErpBrowserSessionHelper
+                  inputId="attendance-erp-token"
+                  targetPath="/attendance"
+                  value={erpTokenDraft}
+                  onChange={setErpTokenDraft}
+                  onDetectedRegisterNumber={(detected) => {
+                    if (!erpRegDraft.trim() || user?.mode === 'mock') {
+                      setErpRegDraft(detected);
+                    }
+                  }}
+                  compact
+                />
+                <div className="flex flex-wrap items-center justify-end gap-3">
+                  <button
+                    type="submit"
+                    disabled={erpDirectBusy || !erpTokenDraft.trim()}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 px-4 py-2 text-xs font-medium text-white transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                  >
+                    {erpDirectBusy ? 'Verifying & Syncing...' : 'Verify Session & Sync Attendance'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                <div className="sm:col-span-3">
+                  <label
+                    htmlFor="attendance-erp-role"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    Account Type
+                  </label>
+                  <select
+                    id="attendance-erp-role"
+                    value={erpRoleDraft}
+                    onChange={(e) => setErpRoleDraft(e.target.value as ErpUserRole)}
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  >
+                    <option value="student">Student</option>
+                    <option value="staff">Staff</option>
+                    <option value="new-admission">New Admission</option>
+                    <option value="parent">Parent</option>
+                  </select>
+                </div>
 
-            <div className="sm:col-span-4">
-              <label
-                htmlFor="attendance-erp-password"
-                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
-              >
-                ERP Password <span className="font-normal text-slate-400">· Never stored</span>
-              </label>
-              <PasswordInput
-                id="attendance-erp-password"
-                autoComplete="current-password"
-                value={erpPasswordDraft}
-                onChange={(e) => setErpPasswordDraft(e.target.value)}
-                placeholder="Enter College ERP password"
-                toggleLabel="College ERP password"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-              />
-            </div>
+                <div className="sm:col-span-3">
+                  <label
+                    htmlFor="attendance-erp-reg"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    {erpRoleDraft === 'staff' ? 'Staff ID / Email' : 'Register Number'}
+                  </label>
+                  <input
+                    id="attendance-erp-reg"
+                    type="text"
+                    autoComplete="username"
+                    value={erpRegDraft}
+                    onChange={(e) => setErpRegDraft(e.target.value)}
+                    placeholder={erpRoleDraft === 'staff' ? 'faculty@sathyabama.ac.in' : 'e.g. 42110482'}
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  />
+                </div>
 
-            <div className="sm:col-span-2">
-              <button
-                type="submit"
-                disabled={erpDirectBusy || !erpRegDraft.trim() || !erpPasswordDraft}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 px-3 py-2 text-xs font-medium text-white transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
-              >
-                {erpDirectBusy ? 'Syncing...' : 'Sign in & Sync'}
-              </button>
-            </div>
+                <div className="sm:col-span-4">
+                  <label
+                    htmlFor="attendance-erp-password"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    ERP Password <span className="font-normal text-slate-400">· Never stored</span>
+                  </label>
+                  <PasswordInput
+                    id="attendance-erp-password"
+                    autoComplete="current-password"
+                    value={erpPasswordDraft}
+                    onChange={(e) => setErpPasswordDraft(e.target.value)}
+                    placeholder="Enter College ERP password"
+                    toggleLabel="College ERP password"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <button
+                    type="submit"
+                    disabled={erpDirectBusy || !erpRegDraft.trim() || !erpPasswordDraft}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 px-3 py-2 text-xs font-medium text-white transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                  >
+                    {erpDirectBusy ? 'Syncing...' : 'Sign in & Sync'}
+                  </button>
+                </div>
+              </div>
+            )}
           </form>
 
           {erpDirectNotice ? (
             <div
               role={erpDirectNotice.tone === 'error' ? 'alert' : 'status'}
-              className={`rounded-lg border px-3 py-2 text-xs font-medium ${
+              className={`rounded-lg border px-3 py-2.5 text-xs font-medium space-y-2 ${
                 erpDirectNotice.tone === 'success'
                   ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300'
                   : erpDirectNotice.tone === 'error'
@@ -570,7 +679,19 @@ export function AttendanceView({
                     : 'border-blue-200 dark:border-blue-800 bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-200'
               }`}
             >
-              {erpDirectNotice.text}
+              <p className="leading-relaxed">{erpDirectNotice.text}</p>
+              {erpDirectNotice.code === 'erp_browser_login_required' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErpAuthMethod('token');
+                    setErpDirectNotice(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer"
+                >
+                  Switch to Browser Session Sync
+                </button>
+              ) : null}
             </div>
           ) : null}
         </section>

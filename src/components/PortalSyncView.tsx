@@ -25,6 +25,7 @@ import type {
 } from '../core/types';
 import { api } from '../lib/api';
 import { formatDateTime } from '../lib/format';
+import { ErpBrowserSessionHelper } from './ErpBrowserSessionHelper';
 import type { SectionState } from './OverviewView';
 import { PasswordInput } from './PasswordInput';
 
@@ -107,6 +108,8 @@ export function PortalSyncView({
   const [lmsUsername, setLmsUsername] = useState('');
   const [lmsPassword, setLmsPassword] = useState('');
   const [useSamePasswordForLms, setUseSamePasswordForLms] = useState(false);
+  const [erpAuthMethod, setErpAuthMethod] = useState<'token' | 'password'>('token');
+  const [erpTokenInput, setErpTokenInput] = useState('');
   const [erpUsername, setErpUsername] = useState('');
   const [erpPassword, setErpPassword] = useState('');
   const [connecting, setConnecting] = useState(false);
@@ -138,19 +141,30 @@ export function PortalSyncView({
     const trimmedReg = registerNumber.trim();
     const trimmedErpUser = erpUsername.trim();
     const trimmedLmsUser = lmsUsername.trim();
-    const effectiveLmsPassword = useSamePasswordForLms ? erpPassword : lmsPassword;
+    const trimmedErpToken = erpTokenInput.trim();
+    const effectiveLmsPassword = useSamePasswordForLms && erpAuthMethod === 'password' ? erpPassword : lmsPassword;
     const wantsMoodleCreds = Boolean(effectiveLmsPassword || trimmedLmsUser);
-    const wantsErpCreds = Boolean(erpPassword || trimmedErpUser);
+    const wantsErpToken = erpAuthMethod === 'token' && Boolean(trimmedErpToken);
+    const wantsErpCreds = erpAuthMethod === 'password' && Boolean(erpPassword || trimmedErpUser);
 
     const nextErrors: Record<string, string> = {};
-    if (!isValidPortalId(trimmedReg, erpRole)) {
+    if (trimmedReg && !isValidPortalId(trimmedReg, erpRole)) {
+      nextErrors.registerNumber =
+        erpRole === 'staff'
+          ? 'Enter a valid official email (e.g. faculty@sathyabama.ac.in) or staff ID.'
+          : `Enter a valid ${roleMeta.idLabel} (4–20 letters or digits).`;
+    } else if (!trimmedReg && !wantsErpToken) {
       nextErrors.registerNumber =
         erpRole === 'staff'
           ? 'Enter a valid official email (e.g. faculty@sathyabama.ac.in) or staff ID.'
           : `Enter a valid ${roleMeta.idLabel} (4–20 letters or digits).`;
     }
-    if (!wantsMoodleCreds && !wantsErpCreds) {
-      setConnectError('Enter your College ERP password and/or Moodle LMS password to connect.');
+    if (!wantsMoodleCreds && !wantsErpCreds && !wantsErpToken) {
+      setConnectError(
+        erpAuthMethod === 'token'
+          ? 'Paste your verified ERP Access-Token (and/or enter Moodle LMS password) to connect.'
+          : 'Enter your College ERP password and/or Moodle LMS password to connect.'
+      );
       return;
     }
     if (wantsMoodleCreds && !effectiveLmsPassword) {
@@ -173,13 +187,15 @@ export function PortalSyncView({
     setConnecting(true);
     try {
       const res = await api.connectPortals({
-        registerNumber: trimmedReg,
+        registerNumber: trimmedReg || undefined,
         erpRole,
+        erpToken: wantsErpToken ? trimmedErpToken : undefined,
         erpUsername: wantsErpCreds ? trimmedErpUser || trimmedReg : undefined,
         erpPassword: wantsErpCreds ? erpPassToSend : undefined,
         lmsUsername: wantsMoodleCreds ? trimmedLmsUser || trimmedReg : undefined,
         lmsPassword: wantsMoodleCreds ? lmsPassToSend : undefined,
       });
+      setErpTokenInput('');
       await onPortalsConnected(res.user);
       const connectedNames = [
         res.user.erpTokenPresent ? `College ERP (${roleMeta.label})` : null,
@@ -494,7 +510,19 @@ export function PortalSyncView({
             >
               <p className="leading-relaxed">{connectError}</p>
               {connectErrorCode === 'erp_browser_login_required' ? (
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErpAuthMethod('token');
+                      setConnectError(null);
+                      setConnectErrorCode(null);
+                      setFieldErrors({});
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer"
+                  >
+                    Switch to Browser Session Sync
+                  </button>
                   <a
                     href={ERP_URL}
                     target="_blank"
@@ -597,7 +625,7 @@ export function PortalSyncView({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* 1. College ERP Password Login */}
+            {/* 1. College ERP Authentication */}
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-4 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -606,7 +634,9 @@ export function PortalSyncView({
                   </p>
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    Direct password sign-in via erp.sathyabama.ac.in
+                    {erpAuthMethod === 'token'
+                      ? 'Browser Session Sync (Turnstile-safe)'
+                      : 'Direct password sign-in via erp.sathyabama.ac.in'}
                   </span>
                 </div>
                 <a
@@ -620,46 +650,105 @@ export function PortalSyncView({
                 </a>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label
-                    htmlFor="syncErpUsername"
-                    className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
-                  >
-                    ERP {roleMeta.idLabel}
-                  </label>
-                  <input
-                    id="syncErpUsername"
-                    type="text"
-                    value={erpUsername}
-                    onChange={(e) => setErpUsername(e.target.value)}
-                    placeholder={registerNumber.trim() || roleMeta.idPlaceholder}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                  />
-                  {fieldErrors.erpUsername ? (
-                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">{fieldErrors.erpUsername}</p>
-                  ) : null}
-                </div>
-                <div>
-                  <label
-                    htmlFor="syncErpPassword"
-                    className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
-                  >
-                    ERP Password
-                  </label>
-                  <PasswordInput
-                    id="syncErpPassword"
-                    value={erpPassword}
-                    onChange={(e) => setErpPassword(e.target.value)}
-                    placeholder="Verified via erp.sathyabama.ac.in"
-                    toggleLabel="ERP password"
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                  />
-                  {fieldErrors.erpPassword ? (
-                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">{fieldErrors.erpPassword}</p>
-                  ) : null}
-                </div>
+              <div
+                role="tablist"
+                aria-label="Sync ERP authentication method"
+                className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 dark:bg-slate-800/80 p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={erpAuthMethod === 'token'}
+                  onClick={() => {
+                    setErpAuthMethod('token');
+                    setConnectError(null);
+                    setConnectErrorCode(null);
+                    setFieldErrors({});
+                  }}
+                  className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    erpAuthMethod === 'token'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Browser Session (Recommended)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={erpAuthMethod === 'password'}
+                  onClick={() => {
+                    setErpAuthMethod('password');
+                    setConnectError(null);
+                    setConnectErrorCode(null);
+                    setFieldErrors({});
+                  }}
+                  className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    erpAuthMethod === 'password'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Direct Password
+                </button>
               </div>
+
+              {erpAuthMethod === 'token' ? (
+                <ErpBrowserSessionHelper
+                  inputId="syncErpToken"
+                  targetPath="/sync"
+                  value={erpTokenInput}
+                  onChange={setErpTokenInput}
+                  onDetectedRegisterNumber={(detected) => {
+                    if (!registerNumber.trim() || user.mode === 'mock') {
+                      setRegisterNumber(detected);
+                    }
+                  }}
+                  error={fieldErrors.erpToken}
+                  compact
+                />
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="syncErpUsername"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+                    >
+                      ERP {roleMeta.idLabel}
+                    </label>
+                    <input
+                      id="syncErpUsername"
+                      type="text"
+                      value={erpUsername}
+                      onChange={(e) => setErpUsername(e.target.value)}
+                      placeholder={registerNumber.trim() || roleMeta.idPlaceholder}
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    />
+                    {fieldErrors.erpUsername ? (
+                      <p className="mt-1 text-xs text-red-700 dark:text-red-400">{fieldErrors.erpUsername}</p>
+                    ) : null}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="syncErpPassword"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+                    >
+                      ERP Password
+                    </label>
+                    <PasswordInput
+                      id="syncErpPassword"
+                      value={erpPassword}
+                      onChange={(e) => setErpPassword(e.target.value)}
+                      placeholder="Verified via erp.sathyabama.ac.in"
+                      toggleLabel="ERP password"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    />
+                    {fieldErrors.erpPassword ? (
+                      <p className="mt-1 text-xs text-red-700 dark:text-red-400">{fieldErrors.erpPassword}</p>
+                    ) : null}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* 2. Moodle LMS Password Login */}

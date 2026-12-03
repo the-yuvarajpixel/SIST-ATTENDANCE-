@@ -42,7 +42,8 @@ const DEFAULT_TIMEOUT_MS = 8_000;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024; // 2 MB cap per upstream JSON response
 
 const DEFAULT_ERP_PATHS = {
-  login: '/erp/api/v1.0/MasterStudent/login_sec1',
+  login: '/erp/api/v1.0/MasterStudent/login_stu',
+  legacyStudentLogin: '/erp/api/v1.0/MasterStudent/login_sec1',
   staffLogin: '/erp/api/v1.0/Staff/login',
   admissionLogin: '/erp/api/v1.0/QuickAdmission/login',
   parentLogin: '/erp/api/v1.0/Parent/login_erp_p_new',
@@ -320,13 +321,13 @@ async function requestErpJson(
   if (res.status === 401 || res.status === 403) {
     throw new LiveUpstreamError(
       401,
-      `College ERP session expired or was rejected (HTTP ${res.status}). Sign in again with your Sathyabama register number and ERP password.`,
-      { field: 'erpPassword' }
+      `College ERP session expired or was rejected (HTTP ${res.status}). Sign in on ${config.erpHost} and paste a fresh Access-Token, or reconnect ERP.`,
+      { field: 'erpToken' }
     );
   }
   if (!res.ok) {
     throw new LiveUpstreamError(502, `College ERP returned HTTP ${res.status} for ${pathSuffix}.`, {
-      field: 'erpPassword',
+      field: 'erpToken',
     });
   }
 
@@ -337,8 +338,8 @@ async function requestErpJson(
     if (failedStatus && /unauthori|expired|invalid token|jwt|not authenticated|forbidden/i.test(msg)) {
       throw new LiveUpstreamError(
         401,
-        `College ERP session expired (${msg}). Sign in again with your Sathyabama register number and ERP password.`,
-        { field: 'erpPassword' }
+        `College ERP session expired (${msg}). Sign in on ${config.erpHost} and paste a fresh Access-Token, or reconnect ERP.`,
+        { field: 'erpToken' }
       );
     }
   }
@@ -641,7 +642,6 @@ export async function exchangeErpCredentialsForToken(
         : role === 'parent'
           ? config.erpPaths.parentLogin
           : config.erpPaths.login;
-  const endpoint = `${config.erpBaseUrl}${loginPath}`;
   const trimmedUser = username.trim();
 
   // Credentials are sent strictly in HTTPS POST JSON body and discarded immediately (never stored or logged).
@@ -683,19 +683,33 @@ export async function exchangeErpCredentialsForToken(
               TurnstileToken: '',
             };
 
-  let res: Response;
-  try {
-    res = await fetchImpl(endpoint, {
+  const postLogin = async (targetPath: string): Promise<Response> => {
+    const targetEndpoint = `${config.erpBaseUrl}${targetPath}`;
+    return fetchImpl(targetEndpoint, {
       method: 'POST',
       headers: {
         Accept: 'application/json, text/plain, */*',
         'Content-Type': 'application/json',
-        ...buildErpOriginHeaders(config.erpBaseUrl, '/account/login'),
+        ...buildErpOriginHeaders(config.erpBaseUrl!, '/account/login'),
       },
       body: JSON.stringify(payload),
       redirect: 'error',
       signal: AbortSignal.timeout(timeoutMs),
     });
+  };
+
+  let res: Response;
+  try {
+    res = await postLogin(loginPath);
+    if (
+      role === 'student' &&
+      !deps.env?.ERP_LOGIN_PATH &&
+      !process.env.ERP_LOGIN_PATH &&
+      loginPath === DEFAULT_ERP_PATHS.login &&
+      (res.status === 404 || res.status === 405)
+    ) {
+      res = await postLogin(DEFAULT_ERP_PATHS.legacyStudentLogin);
+    }
   } catch (err) {
     const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
     throw new LiveUpstreamError(
@@ -707,7 +721,7 @@ export async function exchangeErpCredentialsForToken(
     );
   }
 
-  const browserLoginMessage = `College ERP (${config.erpHost}) requires interactive verification (Cloudflare/CAPTCHA) on its login screen and declined automated server sign-in. Wait a moment and retry with your register number and ERP password, or switch to Demo Mode to explore all features.`;
+  const browserLoginMessage = `College ERP (${config.erpHost}) enforces Cloudflare Turnstile verification on its login screen, so automated server password sign-in is declined. Use Browser Session Sync below: sign in on ${config.erpHost} in your browser and paste your Access-Token (or use the 1-line console sync), or switch to Demo Mode.`;
 
   const parsed = await readBoundedJson(res, 'College ERP').catch((err) => {
     if (!res.ok) {

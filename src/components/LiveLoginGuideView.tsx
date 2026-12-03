@@ -172,30 +172,30 @@ export function LiveLoginGuideView({
               <div className="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-400">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                 <p>
-                  Connects your Sathyabama ERP account directly using your Register Number and ERP password. Passwords are verified once on the server and immediately discarded.
+                  Because <span className="font-mono text-slate-800 dark:text-slate-200">erp.sathyabama.ac.in</span> enforces Cloudflare Turnstile verification on its login screen, Browser Session Sync lets you sign in directly on the official ERP site and link your verified session token securely.
                 </p>
               </div>
               <ol className="space-y-3">
                 {[
                   {
-                    title: 'Select the Live ERP + LMS tab',
+                    title: 'Open erp.sathyabama.ac.in and complete normal login',
                     detail:
-                      'On the Sign-In screen, select "Live ERP + LMS" and choose your ERP account type (Student, Staff, New Admission, or Parent).',
+                      'Sign in on the official Sathyabama ERP website in your browser and pass the Cloudflare Turnstile verification check.',
                   },
                   {
-                    title: 'Enter your Register Number',
+                    title: 'Copy your verified Access-Token from DevTools Console',
                     detail:
-                      'Type your Sathyabama Register Number (for example, 42110482) without spaces.',
+                      "Press F12 → Console on the erp.sathyabama.ac.in tab and run copy(localStorage.getItem('Access-Token')) — or use the 1-Line Auto-Redirect Sync command provided on the Sign-In screen.",
                   },
                   {
-                    title: 'Enter your College ERP password',
+                    title: 'Paste into Browser Session Sync on the Sign-In or Sync screen',
                     detail:
-                      'Type the same password you use on erp.sathyabama.ac.in. The portal authenticates server-side over HTTPS without saving your password.',
+                      'Select "Live ERP + LMS" → "Browser Session (Recommended)", paste the copied token (or a DevTools cURL / Authorization header), and click Sign In. Our server validates the token directly against erp.sathyabama.ac.in.',
                   },
                   {
-                    title: 'Sync attendance, marks, timetable & results',
+                    title: 'Sync attendance, marks, timetable & results read-only',
                     detail:
-                      'Once authenticated, an encrypted 8-hour HttpOnly session cookie loads your student profile, subject-wise & daily attendance, CAE marks, semester CGPA results, and weekly timetable.',
+                      'Your verified session is stored strictly inside an AES-256-GCM encrypted 8-hour HttpOnly cookie (never in browser localStorage) and pulls live subject-wise & daily attendance, CAE marks, semester CGPA results, and weekly timetable.',
                   },
                 ].map((step, idx) => (
                   <li
@@ -287,9 +287,9 @@ export function LiveLoginGuideView({
                       'Click "Demo Mode / Preview with Sample Data" on the Sign-In screen to try the 80% attendance simulator, CAE internal tracker, CGPA planner, and LMS workspace without university credentials.',
                   },
                   {
-                    title: 'If College ERP requires CAPTCHA or OTP verification',
+                    title: 'Why Direct Password says Cloudflare/CAPTCHA verification is required',
                     detail:
-                      'SIST Student Portal never bypasses university CAPTCHA, MFA, or firewall checks. If erp.sathyabama.ac.in prompts for interactive verification, verify your account directly on erp.sathyabama.ac.in first, or connect Moodle LMS independently.',
+                      'Sathyabama ERP enforces Cloudflare Turnstile on its login screen, which is bound to erp.sathyabama.ac.in and cannot be bypassed from a backend server. Switch to "Browser Session (Recommended)", sign in on erp.sathyabama.ac.in in your browser, and paste your verified Access-Token (or use Moodle LMS independently).',
                   },
                   {
                     title: 'Session expiry & automatic renewal',
