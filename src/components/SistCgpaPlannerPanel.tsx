@@ -97,91 +97,100 @@ export function SistCgpaPlannerPanel({
   return (
     <section className="space-y-5">
       {/* Exact Credit-Weighted CGPA & KPI Strip */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-teal-700">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
               <GraduationCap className="h-3.5 w-3.5" />
               Sathyabama Regulations 2019 &amp; 2023 · Exact Credit-Weighted Engine
             </div>
-            <h2 className="mt-1 font-display text-3xl leading-none tracking-wide text-slate-900">
+            <h2 className="mt-1 font-display text-3xl leading-none tracking-wide text-slate-900 dark:text-slate-100">
               Cumulative CGPA, Semester GPAs &amp; Target Planner
             </h2>
-            <p className="mt-1.5 text-xs text-slate-600">
+            <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">
               Computed strictly as Cumulative Credit Points ÷ Cumulative Cleared Credits (never an arithmetic average of semester GPAs). Excludes RA, AAA, W, ABS, and 0-credit audit courses.
             </p>
           </div>
 
-          <div className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-right">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-700">
+          <div className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-right dark:border-teal-800/60 dark:bg-teal-950/50">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
               Exact Cumulative CGPA
             </p>
-            <p className="font-mono text-3xl font-bold text-teal-950" data-testid="sist-exact-cgpa">
+            <p
+              className="font-mono text-3xl font-bold text-teal-950 dark:text-teal-200"
+              data-testid="sist-exact-cgpa"
+            >
               {cgpaSummary.formattedCgpa}
             </p>
           </div>
         </div>
 
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Cumulative Credit Points
             </p>
-            <p className="mt-1 font-mono text-xl font-bold text-slate-900">
+            <p className="mt-1 font-mono text-xl font-bold text-slate-900 dark:text-slate-100">
               {cgpaSummary.cumulativeCreditPoints}
             </p>
           </div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Cleared Credits
             </p>
-            <p className="mt-1 font-mono text-xl font-bold text-slate-900">
+            <p className="mt-1 font-mono text-xl font-bold text-slate-900 dark:text-slate-100">
               {cgpaSummary.cumulativeClearedCredits}
             </p>
           </div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Pending Arrears
             </p>
             <p
               className={`mt-1 font-mono text-xl font-bold ${
-                cgpaSummary.pendingArrearCount > 0 ? 'text-rose-700' : 'text-emerald-700'
+                cgpaSummary.pendingArrearCount > 0
+                  ? 'text-rose-700 dark:text-rose-400'
+                  : 'text-emerald-700 dark:text-emerald-400'
               }`}
             >
               {cgpaSummary.pendingArrearCount}
             </p>
           </div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Degree Standing
             </p>
-            <p className="mt-1 text-sm font-bold text-slate-900">{classification.tier}</p>
+            <p className="mt-1 text-sm font-bold text-slate-900 dark:text-slate-100">
+              {classification.tier}
+            </p>
           </div>
         </div>
 
         {/* Semester-wise GPA cards */}
         {cgpaSummary.semesterBreakdown.length > 0 && (
           <div className="mt-5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Semester-Wise Independent GPA
             </h3>
             <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
               {cgpaSummary.semesterBreakdown.map((sem) => (
                 <div
                   key={sem.semester}
-                  className="rounded-xl border border-slate-200 bg-white p-3"
+                  className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-950/50"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-700">Sem {sem.semester}</span>
-                    <span className="font-mono text-base font-bold text-teal-700">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Sem {sem.semester}
+                    </span>
+                    <span className="font-mono text-base font-bold text-teal-700 dark:text-teal-400">
                       {sem.formattedGpa}
                     </span>
                   </div>
-                  <p className="mt-1 text-[11px] text-slate-500">
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                     {sem.clearedCredits} cr · {sem.totalCreditPoints} pts
                   </p>
                   {sem.pendingArrearCount > 0 && (
-                    <p className="mt-0.5 text-[10px] font-semibold text-rose-600">
+                    <p className="mt-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-400">
                       {sem.pendingArrearCount} RA/excluded
                     </p>
                   )}
@@ -194,20 +203,23 @@ export function SistCgpaPlannerPanel({
 
       {/* Target CGPA Planner + Degree Classification */}
       <div className="grid gap-5 lg:grid-cols-12">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-7">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 lg:col-span-7">
           <div className="flex items-center gap-2">
-            <Target className="h-5 w-5 text-teal-600" />
-            <h3 className="font-display text-2xl tracking-wide text-slate-900">
+            <Target className="h-5 w-5 text-teal-600 dark:text-teal-400" />
+            <h3 className="font-display text-2xl tracking-wide text-slate-900 dark:text-slate-100">
               Target CGPA Planner
             </h3>
           </div>
-          <p className="mt-1 text-xs text-slate-600">
+          <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
             Select your upcoming semesters and expected credits to compute the exact required average future GPA and maximum achievable CGPA.
           </p>
 
           <div className="mt-4 flex flex-wrap items-end gap-4">
             <div>
-              <label htmlFor="sist-target-cgpa" className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="sist-target-cgpa"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
                 Target CGPA
               </label>
               <input
@@ -218,7 +230,7 @@ export function SistCgpaPlannerPanel({
                 step={0.05}
                 value={targetCgpaStr}
                 onChange={(e) => setTargetCgpaStr(e.target.value)}
-                className="mt-1 w-28 rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm font-bold text-slate-900"
+                className="mt-1 w-28 rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               />
             </div>
 
@@ -230,8 +242,8 @@ export function SistCgpaPlannerPanel({
                     key={sem}
                     className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs ${
                       checked
-                        ? 'border-teal-300 bg-teal-50/60 text-slate-900'
-                        : 'border-slate-200 bg-slate-50 text-slate-400'
+                        ? 'border-teal-300 bg-teal-50/60 text-slate-900 dark:border-teal-700/70 dark:bg-teal-950/40 dark:text-slate-100'
+                        : 'border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-500'
                     }`}
                   >
                     <label className="flex cursor-pointer items-center gap-1.5 font-semibold">
@@ -258,9 +270,9 @@ export function SistCgpaPlannerPanel({
                           [sem]: Math.max(0, Math.min(40, Number(e.target.value) || 0)),
                         }))
                       }
-                      className="w-12 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-900 disabled:opacity-50"
+                      className="w-12 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-900 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                     />
-                    <span className="text-[10px] text-slate-500">cr</span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400">cr</span>
                   </div>
                 );
               })}
@@ -270,8 +282,8 @@ export function SistCgpaPlannerPanel({
           <div
             className={`mt-4 rounded-xl border p-4 ${
               targetPlan.achievable
-                ? 'border-emerald-200 bg-emerald-50/70 text-emerald-950'
-                : 'border-rose-200 bg-rose-50/80 text-rose-950'
+                ? 'border-emerald-200 bg-emerald-50/70 text-emerald-950 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-200'
+                : 'border-rose-200 bg-rose-50/80 text-rose-950 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-200'
             }`}
           >
             <p className="text-sm font-bold">{targetPlan.message}</p>
@@ -285,25 +297,27 @@ export function SistCgpaPlannerPanel({
 
         {/* Degree Classification + Audit Courses */}
         <div className="space-y-4 lg:col-span-5">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center gap-2">
-              <Award className="h-5 w-5 text-teal-600" />
-              <h3 className="font-display text-2xl tracking-wide text-slate-900">
+              <Award className="h-5 w-5 text-teal-600 dark:text-teal-400" />
+              <h3 className="font-display text-2xl tracking-wide text-slate-900 dark:text-slate-100">
                 Degree Classification Check
               </h3>
             </div>
-            <p className="mt-1 text-xs text-slate-600">{classification.summary}</p>
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">{classification.summary}</p>
             <ul className="mt-3 space-y-2">
               {classification.checks.map((chk) => (
                 <li key={chk.label} className="flex items-start gap-2 text-xs">
                   {chk.met ? (
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   ) : (
-                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
                   )}
                   <div>
-                    <span className="font-semibold text-slate-800">{chk.label}:</span>{' '}
-                    <span className="text-slate-600">{chk.detail}</span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      {chk.label}:
+                    </span>{' '}
+                    <span className="text-slate-600 dark:text-slate-400">{chk.detail}</span>
                   </div>
                 </li>
               ))}
@@ -311,10 +325,10 @@ export function SistCgpaPlannerPanel({
           </div>
 
           {cgpaSummary.auditCourses.length > 0 && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
               <div className="flex items-center gap-2">
-                <ClipboardCheck className="h-4 w-4 text-teal-600" />
-                <h4 className="font-display text-lg tracking-wide text-slate-900">
+                <ClipboardCheck className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                <h4 className="font-display text-lg tracking-wide text-slate-900 dark:text-slate-100">
                   Mandatory Audit Courses (0 Credits · Excluded from CGPA)
                 </h4>
               </div>
@@ -322,23 +336,23 @@ export function SistCgpaPlannerPanel({
                 {cgpaSummary.auditCourses.map((audit) => (
                   <div
                     key={`${audit.semester}-${audit.courseCode}`}
-                    className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs"
+                    className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/60"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-slate-900">
+                      <span className="font-bold text-slate-900 dark:text-slate-100">
                         {audit.courseCode} — {audit.courseName}
                       </span>
                       <span
                         className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
                           audit.passed
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-amber-100 text-amber-800'
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
                         }`}
                       >
                         {audit.statusLabel}
                       </span>
                     </div>
-                    <p className="mt-1 font-mono text-[11px] text-slate-600">
+                    <p className="mt-1 font-mono text-[11px] text-slate-600 dark:text-slate-400">
                       Attendance: {audit.attendancePct !== null ? `${audit.attendancePct}%` : '—'} (min 80%) · LMS Assignment:{' '}
                       {audit.lmsAssignmentPct !== null ? `${audit.lmsAssignmentPct}%` : '—'} (min 50%)
                     </p>

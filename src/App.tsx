@@ -7,6 +7,7 @@ import { DeadlinesView } from './components/DeadlinesView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FeesView } from './components/FeesView';
 import { GradePointsReferenceView } from './components/GradePointsReferenceView';
+import { InstallGuideView } from './components/InstallGuideView';
 import { LiveLoginGuideView } from './components/LiveLoginGuideView';
 import { LmsPortalView } from './components/LmsPortalView';
 import { MarksView } from './components/MarksView';
@@ -124,7 +125,8 @@ type PreLoginPage =
   | 'guide'
   | 'attendance-calculator'
   | 'cgpa-calculator'
-  | 'grade-points';
+  | 'grade-points'
+  | 'install';
 
 function resolveSectionFromPathname(pathname: string): NavSection | null {
   switch (pathname) {
@@ -137,6 +139,8 @@ function resolveSectionFromPathname(pathname: string): NavSection | null {
       return 'cgpa-calculator';
     case '/grade-points':
       return 'grade-points';
+    case '/install':
+      return 'install';
     case '/lms':
       return 'lms';
     case '/fees':
@@ -178,6 +182,8 @@ function resolvePathnameForSection(section: NavSection, currentPathname: string)
       return '/cgpa-calculator';
     case 'grade-points':
       return '/grade-points';
+    case 'install':
+      return '/install';
     case 'lms':
       return '/lms';
     case 'fees':
@@ -217,6 +223,7 @@ function getInitialPreLoginPage(): PreLoginPage {
     if (path === '/attendance-calculator' || path === '/calculator') return 'attendance-calculator';
     if (path === '/cgpa-calculator') return 'cgpa-calculator';
     if (path === '/grade-points') return 'grade-points';
+    if (path === '/install') return 'install';
     if (path === '/presentation') return 'presentation';
     if (path === '/live-guide') return 'guide';
     if (path === '/attendance' || path === '/marks' || path === '/results' || path === '/timetable' || path === '/lms' || path === '/fees') {
@@ -863,6 +870,7 @@ export default function App() {
             onNavigateLogin={() => goToPreLogin('signin', '/login')}
             onNavigateCgpa={() => goToPreLogin('cgpa-calculator', '/cgpa-calculator')}
             onNavigateGradePoints={() => goToPreLogin('grade-points', '/grade-points')}
+            onNavigateInstall={() => goToPreLogin('install', '/install')}
           />
           <OfflineIndicator />
         </>
@@ -877,6 +885,7 @@ export default function App() {
             onNavigateLogin={() => goToPreLogin('signin', '/login')}
             onNavigateAttendance={() => goToPreLogin('attendance-calculator', '/attendance-calculator')}
             onNavigateGradePoints={() => goToPreLogin('grade-points', '/grade-points')}
+            onNavigateInstall={() => goToPreLogin('install', '/install')}
           />
           <OfflineIndicator />
         </>
@@ -891,6 +900,22 @@ export default function App() {
             onNavigateLogin={() => goToPreLogin('signin', '/login')}
             onNavigateAttendance={() => goToPreLogin('attendance-calculator', '/attendance-calculator')}
             onNavigateCgpa={() => goToPreLogin('cgpa-calculator', '/cgpa-calculator')}
+            onNavigateInstall={() => goToPreLogin('install', '/install')}
+          />
+          <OfflineIndicator />
+        </>
+      );
+    }
+
+    if (preLoginPage === 'install') {
+      return (
+        <>
+          <InstallGuideView
+            onNavigateWelcome={() => goToPreLogin('welcome', '/welcome')}
+            onNavigateLogin={() => goToPreLogin('signin', '/login')}
+            onNavigateAttendance={() => goToPreLogin('attendance-calculator', '/attendance-calculator')}
+            onNavigateCgpa={() => goToPreLogin('cgpa-calculator', '/cgpa-calculator')}
+            onNavigateGradePoints={() => goToPreLogin('grade-points', '/grade-points')}
           />
           <OfflineIndicator />
         </>
@@ -910,6 +935,7 @@ export default function App() {
             onOpenAttendanceCalculator={() => goToPreLogin('attendance-calculator', '/attendance-calculator')}
             onOpenCgpaCalculator={() => goToPreLogin('cgpa-calculator', '/cgpa-calculator')}
             onOpenGradePoints={() => goToPreLogin('grade-points', '/grade-points')}
+            onOpenInstallGuide={() => goToPreLogin('install', '/install')}
           />
           <OfflineIndicator />
         </>
@@ -976,7 +1002,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex overflow-x-clip">
+    <div className="min-h-screen w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex overflow-x-clip">
       <Sidebar
         activeSection={activeSection}
         onSelect={setActiveSection}
@@ -990,7 +1016,7 @@ export default function App() {
         onSignOut={() => void handleSignOut()}
       />
 
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 w-full flex flex-col overflow-x-clip">
         <TopBar
           activeSection={activeSection}
           theme={theme}
@@ -1002,8 +1028,8 @@ export default function App() {
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
-        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-24 lg:pb-8">
-          <div className="mx-auto max-w-6xl space-y-6">
+        <main className="flex-1 min-w-0 w-full px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-24 lg:pb-8">
+          <div className="mx-auto max-w-6xl w-full min-w-0 space-y-6">
             {erpAutoSyncStatus ? (
               <div
                 role={erpAutoSyncStatus.tone === 'error' ? 'alert' : 'status'}
@@ -1158,6 +1184,7 @@ export default function App() {
                 isAuthenticated
                 onNavigateCgpa={() => setActiveSection('cgpa-calculator')}
                 onNavigateGradePoints={() => setActiveSection('grade-points')}
+                onNavigateInstall={() => setActiveSection('install')}
               />
             ) : null}
 
@@ -1166,6 +1193,7 @@ export default function App() {
                 isAuthenticated
                 onNavigateAttendance={() => setActiveSection('attendance-calculator')}
                 onNavigateGradePoints={() => setActiveSection('grade-points')}
+                onNavigateInstall={() => setActiveSection('install')}
               />
             ) : null}
 
@@ -1174,6 +1202,16 @@ export default function App() {
                 isAuthenticated
                 onNavigateAttendance={() => setActiveSection('attendance-calculator')}
                 onNavigateCgpa={() => setActiveSection('cgpa-calculator')}
+                onNavigateInstall={() => setActiveSection('install')}
+              />
+            ) : null}
+
+            {activeSection === 'install' ? (
+              <InstallGuideView
+                isAuthenticated
+                onNavigateAttendance={() => setActiveSection('attendance-calculator')}
+                onNavigateCgpa={() => setActiveSection('cgpa-calculator')}
+                onNavigateGradePoints={() => setActiveSection('grade-points')}
               />
             ) : null}
 
@@ -1235,6 +1273,7 @@ export default function App() {
                 onOpenAttendanceCalculator={() => setActiveSection('attendance-calculator')}
                 onOpenCgpaCalculator={() => setActiveSection('cgpa-calculator')}
                 onOpenGradePoints={() => setActiveSection('grade-points')}
+                onOpenInstallGuide={() => setActiveSection('install')}
               />
             ) : null}
 

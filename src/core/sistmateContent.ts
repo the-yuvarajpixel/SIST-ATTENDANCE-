@@ -114,9 +114,9 @@ export const SISTMATE_SLIDES: ReadonlyArray<SistmateSlide> = [
     summary:
       'SIST-attendance only reads your own portal data and does not store your marks or attendance on its server.',
     bullets: [
-      'Passwords are discarded by default as soon as your session starts',
-      'Ticking “Keep me signed in” stores it encrypted in a cookie on your own device only, and removes it on sign-out',
-      'Marks and attendance are fetched on demand from ERP and cached only briefly',
+      'Passwords are discarded immediately after verifying your ERP session—never stored in browser storage, cookies, databases, or logs',
+      'Ticking “Keep me signed in” remembers only your register number on this device and keeps an encrypted 8-hour HttpOnly session cookie (cleared on sign-out)',
+      'Marks and attendance are fetched on demand from ERP and cached only briefly per user',
       'Strictly read-only—SIST-attendance never modifies ERP or LMS records',
     ],
     visualType: 'privacy',
@@ -146,7 +146,7 @@ Students normally switch between separate systems to check attendance, schedules
 
 Getting started takes one sign-in with your ERP register number and password; adding the app to your home screen and connecting the LMS are optional.
 
-By default, passwords are discarded once your session starts. Choosing "Keep me signed in" keeps the password encrypted on your own device only and removes it on sign-out. Marks and attendance are fetched on demand and cached briefly. SIST-attendance is an independent project and is not affiliated with Sathyabama or its ERP.`;
+Passwords are never stored in browser storage, cookies, databases, or logs; they are discarded right after starting an encrypted eight-hour HttpOnly session cookie. Marks and attendance are fetched on demand and cached briefly. SIST-attendance is an independent project and is not affiliated with Sathyabama or its ERP.`;
 
 export interface AudienceOverview {
   id: 'students' | 'administrators';
@@ -191,7 +191,7 @@ export const SISTMATE_AUDIENCE_OVERVIEWS: Record<'students' | 'administrators', 
         points: [
           'Sign in with the ERP register number and password you already have—nothing required to install.',
           'Optionally add SIST-attendance to your phone’s Home Screen (Android Chrome or iPhone Safari) and optionally connect your LMS inside the dashboard.',
-          'Passwords are discarded once your session starts by default. If you choose "Keep me signed in", it is kept encrypted in a cookie on your own device only and deleted when you sign out. Marks and attendance are fetched on demand and cached briefly.',
+          'Passwords are never stored in browser storage, cookies, databases, or logs. Your password is used once to authenticate your session and then discarded; "Keep me signed in" only recalls your register number and preserves your encrypted 8-hour HttpOnly session cookie until you sign out.',
         ],
       },
     ],
@@ -225,7 +225,7 @@ export const SISTMATE_AUDIENCE_OVERVIEWS: Record<'students' | 'administrators', 
         points: [
           'Students authenticate directly with their own existing ERP credentials; Home Screen installation and LMS linking are optional.',
           'Read-only access: SIST-attendance only reads the signed-in student’s own data and cannot alter ERP or LMS records.',
-          'No central credential or academic archive: passwords are discarded after starting the session by default (or stored encrypted in a cookie on the student’s own device if they opt into "Keep me signed in", and cleared on sign-out). Marks and attendance are fetched on demand and cached briefly.',
+          'No central credential or academic archive: university passwords are never stored in browser storage, cookies, databases, or logs—they are discarded immediately after session verification, leaving only an encrypted 8-hour HttpOnly session cookie cleared on sign-out. Marks and attendance are fetched on demand with per-user temporary caching.',
         ],
       },
     ],
@@ -257,7 +257,7 @@ export const SISTMATE_FAQS: ReadonlyArray<SistmateFaqItem> = [
   {
     question: 'Is my password stored?',
     answer:
-      'By default, no. Your password starts an encrypted session and is then discarded. Only if you tick “Keep me signed in” is it stored encrypted in a cookie on your own device—never on our server—and removed when you sign out.',
+      'Never. Your password is sent over HTTPS only to verify your university session and is immediately discarded—never saved in browser storage, cookies, databases, or logs. Only an encrypted 8-hour HttpOnly session token cookie is kept until you sign out.',
   },
   {
     question: 'Why does today’s attendance appear after 7 pm?',

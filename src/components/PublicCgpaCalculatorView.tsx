@@ -42,6 +42,7 @@ interface PublicCgpaCalculatorViewProps {
   onNavigateWelcome?: () => void;
   onNavigateAttendance?: () => void;
   onNavigateGradePoints?: () => void;
+  onNavigateInstall?: () => void;
 }
 
 export function PublicCgpaCalculatorView({
@@ -50,6 +51,7 @@ export function PublicCgpaCalculatorView({
   onNavigateWelcome,
   onNavigateAttendance,
   onNavigateGradePoints,
+  onNavigateInstall,
 }: PublicCgpaCalculatorViewProps) {
   const [rows, setRows] = useState<EditableCourseRow[]>(DEFAULT_COURSES);
   const [prevCgpaStr, setPrevCgpaStr] = useState('8.40');
@@ -161,6 +163,15 @@ export function PublicCgpaCalculatorView({
                   className="hidden rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 sm:inline-flex"
                 >
                   Grade Points
+                </button>
+              )}
+              {onNavigateInstall && (
+                <button
+                  type="button"
+                  onClick={onNavigateInstall}
+                  className="hidden rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 md:inline-flex"
+                >
+                  Install Guide
                 </button>
               )}
               <PWAInstallButton compact />

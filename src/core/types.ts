@@ -19,6 +19,7 @@ export type NavSection =
   | 'attendance-calculator'
   | 'cgpa-calculator'
   | 'grade-points'
+  | 'install'
   | 'setup';
 
 export interface LmsStudyResource {

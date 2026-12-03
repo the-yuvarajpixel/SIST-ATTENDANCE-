@@ -7,6 +7,7 @@ interface GradePointsReferenceViewProps {
   onNavigateWelcome?: () => void;
   onNavigateAttendance?: () => void;
   onNavigateCgpa?: () => void;
+  onNavigateInstall?: () => void;
 }
 
 const GRADE_SCALE_ROWS = [
@@ -50,6 +51,7 @@ export function GradePointsReferenceView({
   onNavigateWelcome,
   onNavigateAttendance,
   onNavigateCgpa,
+  onNavigateInstall,
 }: GradePointsReferenceViewProps) {
   return (
     <div className={isAuthenticated ? 'space-y-6' : 'min-h-screen bg-slate-50'}>
@@ -89,6 +91,15 @@ export function GradePointsReferenceView({
                   className="hidden rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 sm:inline-flex"
                 >
                   CGPA Calculator
+                </button>
+              )}
+              {onNavigateInstall && (
+                <button
+                  type="button"
+                  onClick={onNavigateInstall}
+                  className="hidden rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 md:inline-flex"
+                >
+                  Install Guide
                 </button>
               )}
               <PWAInstallButton compact />

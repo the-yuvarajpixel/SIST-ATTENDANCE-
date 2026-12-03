@@ -41,6 +41,7 @@ interface SistmateWelcomeViewProps {
   onOpenAttendanceCalculator?: () => void;
   onOpenCgpaCalculator?: () => void;
   onOpenGradePoints?: () => void;
+  onOpenInstallGuide?: () => void;
 }
 
 type PhonePreviewTab = 'home' | 'attendance' | 'results';
@@ -56,6 +57,7 @@ export function SistmateWelcomeView({
   onOpenAttendanceCalculator,
   onOpenCgpaCalculator,
   onOpenGradePoints,
+  onOpenInstallGuide,
 }: SistmateWelcomeViewProps) {
   const [phoneTab, setPhoneTab] = useState<PhonePreviewTab>('home');
   const [attendedHours, setAttendedHours] = useState(42);
@@ -162,6 +164,15 @@ export function SistmateWelcomeView({
                   Grade Points
                 </button>
               ) : null}
+              {onOpenInstallGuide ? (
+                <button
+                  type="button"
+                  onClick={onOpenInstallGuide}
+                  className="hover:text-[#0F2421] dark:hover:text-white hover:underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Install Guide
+                </button>
+              ) : null}
               <a
                 href="#features"
                 className="hover:text-[#0F2421] dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
@@ -230,7 +241,7 @@ export function SistmateWelcomeView({
                     Get started
                   </a>
                 </div>
-                {onOpenAttendanceCalculator || onOpenCgpaCalculator || onOpenGradePoints ? (
+                {onOpenAttendanceCalculator || onOpenCgpaCalculator || onOpenGradePoints || onOpenInstallGuide ? (
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm font-medium text-[#134E44] dark:text-emerald-400">
                     {onOpenAttendanceCalculator ? (
                       <button
@@ -257,6 +268,15 @@ export function SistmateWelcomeView({
                         className="hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
                       >
                         Grade Points
+                      </button>
+                    ) : null}
+                    {onOpenInstallGuide ? (
+                      <button
+                        type="button"
+                        onClick={onOpenInstallGuide}
+                        className="hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                      >
+                        Install App Guide
                       </button>
                     ) : null}
                   </div>
@@ -934,6 +954,16 @@ export function SistmateWelcomeView({
                     {item.title}
                   </h3>
                   <p className="text-sm text-[#354E48] dark:text-slate-400 leading-relaxed">{item.desc}</p>
+                  {item.step === '2' && onOpenInstallGuide ? (
+                    <button
+                      type="button"
+                      onClick={onOpenInstallGuide}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#134E44] dark:text-emerald-400 hover:underline underline-offset-4 cursor-pointer pt-1"
+                    >
+                      <span>Open interactive install tutorial</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  ) : null}
                 </li>
               ))}
             </ol>
@@ -946,30 +976,30 @@ export function SistmateWelcomeView({
             <div className="lg:col-span-4 space-y-3">
               <p className="text-xs font-medium text-[#134E44] dark:text-emerald-400">Privacy</p>
               <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0F2421] dark:text-slate-50">
-                You decide what is kept
+                Zero password storage. Strictly read-only.
               </h2>
               <p className="text-sm text-[#354E48] dark:text-slate-300 leading-relaxed">
-                SIST Student Portal is strictly read-only. It only reads your own ERP and LMS data when you open it.
+                SIST Student Portal is strictly read-only. It only reads your own ERP and LMS data when you open it and never writes to university servers.
               </p>
             </div>
 
             <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
               {[
                 {
-                  title: 'Passwords discarded by default',
-                  body: 'Your password starts your session and is then discarded immediately—nothing is saved unless you opt in.',
+                  title: 'Passwords never stored anywhere',
+                  body: 'Your ERP or LMS password is only used over HTTPS during sign-in verification and discarded immediately—never saved in browser storage, cookies, databases, or server logs.',
                 },
                 {
-                  title: '“Keep me signed in” stays on your device',
-                  body: 'If you tick Keep me signed in, your password is kept encrypted in a cookie on your own device—never on our server—and removed when you sign out.',
+                  title: 'Separate ERP and LMS sessions',
+                  body: 'ERP and Moodle LMS connections remain completely independent. You can connect, refresh, or disconnect your LMS at any time without affecting your ERP session.',
                 },
                 {
                   title: 'Fetched on demand, cached briefly',
-                  body: 'Your marks and attendance are fetched from the ERP when you open them and cached for a few minutes. Nothing about you is kept on our side.',
+                  body: 'Your marks and attendance are fetched from the ERP when you open them and cached temporarily per user. Nothing about you is stored permanently on our side.',
                 },
                 {
-                  title: 'Read-only encrypted session',
-                  body: 'The session lives in an encrypted cookie, lasts 8 hours, only ever reads your own data, and renews quietly if you chose to stay signed in.',
+                  title: '8-hour encrypted HttpOnly session',
+                  body: 'Only verified session tokens live inside an AES-256-GCM encrypted HttpOnly cookie that expires after 8 hours—or immediately when you sign out.',
                 },
               ].map((card) => (
                 <div
@@ -1215,6 +1245,15 @@ export function SistmateWelcomeView({
             </div>
 
             <div className="flex flex-wrap items-center gap-4">
+              {onOpenInstallGuide ? (
+                <button
+                  type="button"
+                  onClick={onOpenInstallGuide}
+                  className="hover:text-[#0F2421] dark:hover:text-slate-100 hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  Install App Guide
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={onOpenPresentation}

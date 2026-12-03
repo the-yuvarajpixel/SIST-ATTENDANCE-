@@ -3,7 +3,6 @@ import {
   AlertCircle,
   CheckCircle2,
   CloudDownload,
-  CloudUpload,
   Download,
   ExternalLink,
   FileSpreadsheet,
@@ -115,7 +114,6 @@ export function CaeUploadPanel({
 
   const [tab, setTab] = useState<UploadTab>(initialTab);
   const [uploadMode, setUploadMode] = useState<UploadMode>('merge');
-  const [syncToErp, setSyncToErp] = useState<boolean>(isLiveErpConnected);
 
   // Direct ERP portal auth fields (passwords are never stored; discarded after verification)
   const [erpRole, setErpRole] = useState<ErpUserRole>(user.erpRole ?? 'student');
@@ -134,7 +132,6 @@ export function CaeUploadPanel({
   );
   const [saving, setSaving] = useState(false);
   const [pullingErp, setPullingErp] = useState(false);
-  const [pushingErp, setPushingErp] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
@@ -308,46 +305,6 @@ export function CaeUploadPanel({
     }
   }
 
-  async function handlePushCurrentToErp() {
-    setSubmitError(null);
-    setSubmitSuccess(null);
-    setSubmitWarning(null);
-
-    if (existingMarks.length === 0) {
-      setSubmitError('Load or enter at least one subject CAE mark before uploading to the ERP portal.');
-      return;
-    }
-
-    const hasInlineAuth = Boolean(erpPassword);
-    const authPayload = isLiveErpConnected || hasInlineAuth ? buildOptionalErpAuth() : undefined;
-    setErpPassword('');
-    setPushingErp(true);
-    try {
-      const response = await onUpload(existingMarks, uploadMode, {
-        syncToErp: true,
-        erpAuth: authPayload,
-      });
-      if (response.erpSync?.synced) {
-        setShowReauthForm(false);
-        setSubmitSuccess(response.erpSync.message);
-      } else if (response.erpSync) {
-        if (!isLiveErpConnected && !hasInlineAuth) {
-          setSubmitSuccess(
-            `Uploaded ${existingMarks.length} active CAE ${existingMarks.length === 1 ? 'record' : 'records'} into the portal. Enter your Sathyabama ERP password above whenever you want to sync directly with erp.sathyabama.ac.in.`
-          );
-        } else {
-          setSubmitWarning(response.erpSync.message);
-        }
-      } else {
-        setSubmitSuccess(`Uploaded ${existingMarks.length} active CAE records.`);
-      }
-    } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Unable to upload CAE marks directly to College ERP.');
-    } finally {
-      setPushingErp(false);
-    }
-  }
-
   async function handleSaveUpload() {
     setSubmitError(null);
     setSubmitSuccess(null);
@@ -355,31 +312,20 @@ export function CaeUploadPanel({
 
     if (activeMarks.length === 0) {
       setSubmitError(
-        activeErrors[0] ?? 'Add or upload at least one valid subject CAE record before saving.'
+        activeErrors[0] ?? 'Add or load at least one valid subject CAE record before applying preview.'
       );
       return;
     }
 
     setSaving(true);
     try {
-      const response = await onUpload(activeMarks, uploadMode, {
-        syncToErp,
-        erpAuth: syncToErp ? buildOptionalErpAuth() : undefined,
-      });
+      await onUpload(activeMarks, uploadMode);
       setErpPassword('');
-      if (syncToErp && response.erpSync) {
-        if (response.erpSync.synced) {
-          setSubmitSuccess(response.erpSync.message);
-        } else {
-          setSubmitWarning(response.erpSync.message);
-        }
-      } else {
-        setSubmitSuccess(
-          `Uploaded ${activeMarks.length} subject ${activeMarks.length === 1 ? 'record' : 'records'} (${uploadMode === 'replace' ? 'replaced all' : 'merged'}) — charts and breakdown updated.`
-        );
-      }
+      setSubmitSuccess(
+        `Applied ${activeMarks.length} subject ${activeMarks.length === 1 ? 'record' : 'records'} (${uploadMode === 'replace' ? 'replaced all' : 'merged'}) to your local session preview. Official ERP records are never modified.`
+      );
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Unable to save uploaded CAE marks.');
+      setSubmitError(err instanceof Error ? err.message : 'Unable to apply CAE marks preview.');
     } finally {
       setSaving(false);
     }
@@ -400,11 +346,11 @@ export function CaeUploadPanel({
     }
   }
 
-  const busy = saving || pullingErp || pushingErp || resetting;
+  const busy = saving || pullingErp || resetting;
 
   return (
     <section
-      aria-label="Upload Continuous Assessment (CAE) Marks"
+      aria-label="Sync or Preview Continuous Assessment (CAE) Marks"
       className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden"
     >
       {/* Panel Header */}
@@ -412,10 +358,10 @@ export function CaeUploadPanel({
         <div className="min-w-0">
           <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-50 flex items-center gap-2">
             <Upload className="h-4 w-4 text-blue-700 dark:text-blue-400 shrink-0" aria-hidden="true" />
-            <span>Upload Continuous Assessment (CAE) Marks</span>
+            <span>Sync ERP CAE Marks (Read-Only) &amp; What-If Preview</span>
           </h3>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Sync directly through Sathyabama ERP (<span className="font-mono">erp.sathyabama.ac.in</span>), import a CSV/JSON file, paste a table, or enter marks manually.
+            Pull published marks read-only from Sathyabama ERP (<span className="font-mono">erp.sathyabama.ac.in</span>), or test local CSV / What-If entries without ever modifying official ERP records.
           </p>
         </div>
 
@@ -656,14 +602,14 @@ export function CaeUploadPanel({
               </div>
             ) : null}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-4 flex flex-col justify-between gap-3">
-                <div className="space-y-1">
+            <div className="pt-1">
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-4 flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1 max-w-xl">
                   <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    Pull Live CAE Marks from ERP
+                    Pull Live CAE Marks from ERP (Strictly Read-Only)
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                    Reads your published CAE 1, CAE 2 &amp; internal scores directly from Sathyabama ERP and loads them into the dashboard.
+                    Reads your published CAE 1, CAE 2 &amp; internal scores directly from Sathyabama ERP and loads them into the dashboard. This portal never writes to or alters official ERP records.
                   </p>
                 </div>
                 <button
@@ -674,32 +620,6 @@ export function CaeUploadPanel({
                 >
                   <CloudDownload className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{pullingErp ? 'Pulling from ERP...' : 'Pull CAE Marks from ERP'}</span>
-                </button>
-              </div>
-
-              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-4 flex flex-col justify-between gap-3">
-                <div className="space-y-1">
-                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    Upload Active Marks Direct to ERP
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                    Submits your {existingMarks.length} active subject CAE{' '}
-                    {existingMarks.length === 1 ? 'record' : 'records'} directly to{' '}
-                    <span className="font-mono">erp.sathyabama.ac.in</span> (or upload a CSV/table via the other tabs with ERP sync enabled).
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={busy || existingMarks.length === 0}
-                  onClick={() => void handlePushCurrentToErp()}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white px-3.5 py-2 text-xs font-medium text-white dark:text-slate-900 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                >
-                  <CloudUpload className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>
-                    {pushingErp
-                      ? 'Uploading to ERP...'
-                      : `Upload Direct to ERP (${existingMarks.length})`}
-                  </span>
                 </button>
               </div>
             </div>
@@ -1045,17 +965,9 @@ export function CaeUploadPanel({
         <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             {tab !== 'erp-direct' ? (
-              <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={syncToErp}
-                  onChange={(e) => setSyncToErp(e.target.checked)}
-                  className="h-3.5 w-3.5 rounded border-slate-300 dark:border-slate-600 accent-blue-700 cursor-pointer"
-                />
-                <span>
-                  Also upload directly to College ERP (<span className="font-mono">erp.sathyabama.ac.in</span>)
-                </span>
-              </label>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Local session preview only — official <span className="font-mono">erp.sathyabama.ac.in</span> records remain strictly read-only.
+              </span>
             ) : hasUploadedData ? (
               <button
                 type="button"
@@ -1102,12 +1014,8 @@ export function CaeUploadPanel({
               >
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                 {saving
-                  ? syncToErp
-                    ? 'Uploading to ERP...'
-                    : 'Saving CAE Marks...'
-                  : syncToErp
-                    ? `Upload Direct to ERP (${activeMarks.length})`
-                    : `Upload & Apply (${activeMarks.length})`}
+                  ? 'Applying Local Preview...'
+                  : `Apply Local Preview (${activeMarks.length})`}
               </button>
             ) : null}
           </div>

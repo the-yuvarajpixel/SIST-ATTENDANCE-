@@ -21,6 +21,7 @@ interface PublicAttendanceCalculatorViewProps {
   onNavigateWelcome?: () => void;
   onNavigateCgpa?: () => void;
   onNavigateGradePoints?: () => void;
+  onNavigateInstall?: () => void;
 }
 
 const VALIDATION_EXAMPLES = [
@@ -37,6 +38,7 @@ export function PublicAttendanceCalculatorView({
   onNavigateWelcome,
   onNavigateCgpa,
   onNavigateGradePoints,
+  onNavigateInstall,
 }: PublicAttendanceCalculatorViewProps) {
   const [attendedStr, setAttendedStr] = useState('60');
   const [totalStr, setTotalStr] = useState('70');
@@ -142,6 +144,15 @@ export function PublicAttendanceCalculatorView({
                   className="hidden rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 sm:inline-flex"
                 >
                   Grade Points
+                </button>
+              )}
+              {onNavigateInstall && (
+                <button
+                  type="button"
+                  onClick={onNavigateInstall}
+                  className="hidden rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 md:inline-flex"
+                >
+                  Install Guide
                 </button>
               )}
               <PWAInstallButton compact />

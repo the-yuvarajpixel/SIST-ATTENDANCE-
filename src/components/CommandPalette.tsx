@@ -46,12 +46,12 @@ export function CommandPalette({
 
   const entries = useMemo<PaletteEntry[]>(() => {
     const base: PaletteEntry[] = [
-      { id: 'nav-overview', group: 'Navigate', label: 'Overview Dashboard', detail: 'Next class, semester CGPA calculator, and daily summary', run: () => onNavigate('overview') },
+      { id: 'nav-overview', group: 'Navigate', label: 'Home Dashboard', detail: 'Next class, semester CGPA calculator, and daily summary', run: () => onNavigate('overview') },
       {
         id: 'nav-overview-cgpa',
         group: 'Tools',
         label: 'Semester-Wise CGPA Calculator',
-        detail: 'Input semester grades and credit points in Overview',
+        detail: 'Input semester grades and credit points in Home',
         run: () => {
           onNavigate('overview');
           window.setTimeout(() => {
@@ -60,16 +60,22 @@ export function CommandPalette({
         },
       },
       { id: 'nav-attendance', group: 'Navigate', label: 'Attendance & Bunk Calculator', detail: 'Check skippable classes and day-by-day updates', run: () => onNavigate('attendance') },
+      { id: 'nav-marks', group: 'Navigate', label: 'Marks (CAE & Internal)', detail: 'Continuous assessment marks for the current term, subject by subject', run: () => onNavigate('marks') },
+      { id: 'nav-lms', group: 'Navigate', label: 'Courses (LMS)', detail: 'Enrolled Moodle LMS courses, units, files, and assignments', run: () => onNavigate('lms') },
+      { id: 'nav-timetable', group: 'Navigate', label: 'Weekly Timetable', detail: 'Class schedule with attendance overlay and ICS calendar export', run: () => onNavigate('timetable') },
+      { id: 'nav-results', group: 'Navigate', label: 'Results & CGPA Planner', detail: 'Target CGPA calculator, grade planner, and semester history', run: () => onNavigate('results') },
+      { id: 'nav-fees', group: 'Navigate', label: 'Fees (Read-Only)', detail: 'Read-only tuition and hostel fee ledger from ERP', run: () => onNavigate('fees') },
       { id: 'nav-attendance-trends', group: 'Navigate', label: '30-Day Daily Attendance Trends', detail: 'Line chart of daily attendance snapshots over the last 30 days', run: () => onNavigate('attendance-trends') },
-      { id: 'nav-timetable', group: 'Navigate', label: 'Weekly Timetable', detail: 'Class schedule with attendance overlay', run: () => onNavigate('timetable') },
-      { id: 'nav-marks', group: 'Navigate', label: 'Marks (CAE)', detail: 'Continuous assessment marks for the current term, subject by subject', run: () => onNavigate('marks') },
-      { id: 'nav-results', group: 'Navigate', label: 'CGPA Planner & Results', detail: 'Target CGPA calculator, grade planner, and semester history', run: () => onNavigate('results') },
+      { id: 'nav-attendance-calc', group: 'Calculators', label: '80% Attendance Calculator', detail: 'Standalone Sathyabama 80% attendance and recovery calculator', run: () => onNavigate('attendance-calculator') },
+      { id: 'nav-cgpa-calc', group: 'Calculators', label: 'CGPA Calculator', detail: 'Credit-weighted GPA, CGPA, and target CGPA planner', run: () => onNavigate('cgpa-calculator') },
+      { id: 'nav-grade-points', group: 'Guides', label: 'Grade Points Scale & Pass Rules', detail: 'Official Sathyabama Regulations 2019 & 2023 grading scale', run: () => onNavigate('grade-points') },
+      { id: 'nav-install', group: 'Guides', label: 'Install App Guide', detail: 'Step-by-step Android Chrome and iPhone Safari PWA installation tutorial', run: () => onNavigate('install') },
       { id: 'nav-deadlines', group: 'Navigate', label: 'Unified Deadlines', detail: 'LMS assignments, exams, and fee due dates', run: () => onNavigate('deadlines') },
       { id: 'nav-notifications', group: 'Navigate', label: 'Notifications & Circulars', detail: 'Searchable ERP and LMS feed', run: () => onNavigate('notifications') },
       { id: 'nav-sync', group: 'Navigate', label: 'Sync Moodle LMS & College ERP', detail: 'Connect portals in-place and force live sync', run: () => onNavigate('sync') },
       { id: 'nav-live-guide', group: 'Navigate', label: 'Live Login Guide', detail: 'Step-by-step Moodle LMS & College ERP setup', run: () => onNavigate('live-guide') },
-      { id: 'nav-welcome', group: 'Navigate', label: 'SIST-attendance Welcome Page', detail: 'Product overview, 80% attendance calculator, privacy, FAQ & summaries', run: () => onNavigate('welcome') },
-      { id: 'nav-presentation', group: 'Navigate', label: 'SIST-attendance 8-Slide Presentation', detail: 'Concise 8-slide deck introducing SIST-attendance to Sathyabama students', run: () => onNavigate('presentation') },
+      { id: 'nav-welcome', group: 'Navigate', label: 'Welcome Page', detail: 'Product overview, 80% attendance calculator, privacy, FAQ & summaries', run: () => onNavigate('welcome') },
+      { id: 'nav-presentation', group: 'Navigate', label: '8-Slide Presentation', detail: 'Concise 8-slide deck introducing SIST Student Portal', run: () => onNavigate('presentation') },
       { id: 'nav-setup', group: 'Navigate', label: 'Setup & Health Diagnostics', detail: 'Check ERP/LMS readiness and resilience test', run: () => onNavigate('setup') },
       { id: 'act-theme', group: 'Action', label: 'Toggle Light / Dark Theme', detail: 'Switch portal color scheme', run: onToggleTheme },
       { id: 'act-refresh', group: 'Action', label: 'Refresh All Sections', detail: 'Re-fetch ERP and LMS data', run: onRefreshAll },

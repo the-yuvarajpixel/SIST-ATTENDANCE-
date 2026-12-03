@@ -3,17 +3,18 @@ import type { NavSection } from '../core/types';
 import { PWAInstallButton } from './PWAInstallButton';
 
 const SECTION_TITLES: Record<NavSection, string> = {
-  overview: 'Overview',
+  overview: 'Home',
   attendance: 'Attendance',
   'attendance-trends': '30-Day Daily Attendance Trends',
   timetable: 'Timetable',
-  marks: 'Marks (CAE & Predictor)',
-  results: 'CGPA Planner & Results',
-  lms: 'LMS Courses & Materials',
+  marks: 'Marks (CAE & Internal)',
+  results: 'Results & CGPA Planner',
+  lms: 'Courses (LMS)',
   fees: 'Fees (Read-Only)',
   'attendance-calculator': '80% Attendance Calculator',
   'cgpa-calculator': 'CGPA Calculator',
   'grade-points': 'Grade Points Reference',
+  install: 'Install App Guide',
   deadlines: 'Deadlines',
   notifications: 'Notifications',
   sync: 'Sync LMS & ERP',

@@ -239,3 +239,50 @@ test('cross-origin POST requests are rejected with 403 CSRF protection', async (
     await srv.close();
   }
 });
+
+test('read-only ERP policy rejects syncToErp write attempts with HTTP 403', async () => {
+  const srv = await startTestServer();
+  try {
+    const loginRes = await fetch(`${srv.baseUrl}/api/auth/erp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: srv.baseUrl },
+      body: JSON.stringify({ registerNumber: '42110482', mode: 'demo' }),
+    });
+    assert.equal(loginRes.status, 200);
+    const cookie = extractCookieHeader(loginRes);
+
+    const writeRes = await fetch(`${srv.baseUrl}/api/portal/cae-marks`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookie,
+        Origin: srv.baseUrl,
+      },
+      body: JSON.stringify({
+        syncToErp: true,
+        marks: [
+          {
+            courseCode: 'SCSA1601',
+            courseName: 'Computer Networks',
+            credits: 4,
+            cae1: 45,
+            cae1Max: 50,
+            cae2: 45,
+            cae2Max: 50,
+            internalBonus: 9,
+            internalBonusMax: 10,
+            internalTotal: 45,
+            internalMax: 50,
+            standing: 'strong',
+          },
+        ],
+      }),
+    });
+    assert.equal(writeRes.status, 403);
+    const body = (await writeRes.json()) as { code?: string; error?: string };
+    assert.equal(body.code, 'read_only_erp_policy');
+    assert.match(body.error ?? '', /read-only/i);
+  } finally {
+    await srv.close();
+  }
+});

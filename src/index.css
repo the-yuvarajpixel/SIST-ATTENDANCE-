@@ -2,8 +2,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Bebas Neue", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "PP Pangram Sans Rounded", "Pangram Sans Rounded", "Nunito", ui-rounded, "Hiragino Maru Gothic ProN", Quicksand, Comfortaa, system-ui, sans-serif;
+  --font-sans: "PP Pangram Sans Rounded", "Pangram Sans Rounded", "Nunito", ui-rounded, "Hiragino Maru Gothic ProN", Quicksand, Comfortaa, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -62,18 +62,18 @@
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
-    letter-spacing: 0.03em;
+    letter-spacing: -0.02em;
     text-wrap: balance;
   }
 
   h1 {
-    letter-spacing: 0.035em;
-    line-height: 1.05;
+    letter-spacing: -0.025em;
+    line-height: 1.12;
   }
 
   h2, h3 {
-    letter-spacing: 0.025em;
-    line-height: 1.12;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
   }
 
   .dark body {

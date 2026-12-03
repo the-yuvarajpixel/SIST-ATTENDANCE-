@@ -15,6 +15,7 @@ import {
   Presentation,
   Receipt,
   RefreshCw,
+  Smartphone,
   TrendingUp,
   X,
 } from 'lucide-react';
@@ -40,24 +41,30 @@ interface NavGroup {
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    heading: 'Academics',
+    heading: 'Primary',
     items: [
-      { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+      { id: 'overview', label: 'Home', icon: Home },
       { id: 'attendance', label: 'Attendance', icon: CheckSquare },
-      { id: 'attendance-trends', label: '30-Day Trends', icon: LineChart },
-      { id: 'timetable', label: 'Timetable', icon: CalendarClock },
-      { id: 'marks', label: 'Marks (CAE)', icon: ClipboardList },
-      { id: 'results', label: 'CGPA Planner', icon: TrendingUp },
-      { id: 'lms', label: 'LMS Courses', icon: BookOpen },
-      { id: 'fees', label: 'Fees (Read-Only)', icon: Receipt },
+      { id: 'marks', label: 'Marks', icon: ClipboardList },
+      { id: 'lms', label: 'Courses', icon: BookOpen },
     ],
   },
   {
-    heading: 'Calculators & Rules',
+    heading: 'Academics',
+    items: [
+      { id: 'timetable', label: 'Timetable', icon: CalendarClock },
+      { id: 'results', label: 'Results & CGPA', icon: TrendingUp },
+      { id: 'fees', label: 'Fees (Read-Only)', icon: Receipt },
+      { id: 'attendance-trends', label: '30-Day Trends', icon: LineChart },
+    ],
+  },
+  {
+    heading: 'Calculators & Guides',
     items: [
       { id: 'attendance-calculator', label: '80% Calculator', icon: Calculator },
       { id: 'cgpa-calculator', label: 'CGPA Calculator', icon: TrendingUp },
       { id: 'grade-points', label: 'Grade Points Scale', icon: Award },
+      { id: 'install', label: 'Install App Guide', icon: Smartphone },
     ],
   },
   {
@@ -72,7 +79,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'sync', label: 'Sync LMS & ERP', icon: RefreshCw },
       { id: 'live-guide', label: 'Live Login Guide', icon: BookOpen },
-      { id: 'welcome', label: 'Welcome Page', icon: Home },
+      { id: 'welcome', label: 'Welcome Page', icon: LayoutDashboard },
       { id: 'presentation', label: '8-Slide Deck', icon: Presentation },
       { id: 'setup', label: 'Setup & Health', icon: Activity },
     ],

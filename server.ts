@@ -46,7 +46,6 @@ import {
   fetchLiveTimetable,
   getLiveAdapterConfig,
   probeUpstreamReachability,
-  uploadLiveCaeMarksToErp,
   verifyErpToken,
   verifyMoodleToken,
 } from './src/server/liveAdapters';
@@ -1178,6 +1177,14 @@ export function createApp() {
           ? 'erp-pull'
           : 'upload';
     const syncToErp = body.syncToErp === true;
+    if (syncToErp) {
+      res.status(403).json({
+        error:
+          'Academic records are strictly read-only. This portal never uploads or modifies official marks on erp.sathyabama.ac.in.',
+        code: 'read_only_erp_policy',
+      });
+      return;
+    }
     const requestedSemester =
       typeof body.semester === 'number' && Number.isInteger(body.semester) && body.semester >= 1 && body.semester <= 12
         ? body.semester
@@ -1364,27 +1371,6 @@ export function createApp() {
           if (oldestKey) uploadedCaeMarks.delete(oldestKey);
         }
         uploadedCaeMarks.set(userHash, nextMarks);
-
-        if (syncToErp) {
-          const liveConfig = getLiveAdapterConfig();
-          const host = liveConfig.erpHost ?? 'erp.sathyabama.ac.in';
-          if (activeSession.mode === 'live' && activeSession.erpToken) {
-            erpSync = await uploadLiveCaeMarksToErp(activeSession, validatedMarks, {
-              semester: requestedSemester,
-              mode,
-            });
-          } else {
-            erpSync = {
-              direction: 'push',
-              attempted: false,
-              synced: false,
-              host,
-              syncedAt: new Date().toISOString(),
-              subjectCount: validatedMarks.length,
-              message: `Applied ${validatedMarks.length} subject record${validatedMarks.length === 1 ? '' : 's'} to your dashboard. Sign in under the ERP Portal Direct tab to push directly to ${host}.`,
-            };
-          }
-        }
       }
 
       // Refresh cached results payload with the updated CAE marks

@@ -1,6 +1,6 @@
 import {
   Award,
-  Calendar,
+  BookOpen,
   CheckSquare,
   LayoutDashboard,
   Menu,
@@ -22,7 +22,7 @@ const PRIMARY_TABS: {
   { id: 'overview', label: 'Home', icon: LayoutDashboard },
   { id: 'attendance', label: 'Attendance', icon: CheckSquare },
   { id: 'marks', label: 'Marks', icon: Award },
-  { id: 'timetable', label: 'Timetable', icon: Calendar },
+  { id: 'lms', label: 'Courses', icon: BookOpen },
 ];
 
 export function MobileBottomNav({

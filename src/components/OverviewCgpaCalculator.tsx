@@ -8,16 +8,90 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  GRADE_POINTS,
-  ORDERED_GRADES,
-  computeOverviewSemesterCgpa,
-  createDefaultCalculatorSemesters,
-  seedCalculatorFromSemesters,
-  simulateTargetCgpaPlan,
-  type OverviewCalculatorCourse,
-  type OverviewCalculatorSemester,
-} from '../core/gpa';
-import type { GradeLetter, NavSection, SemesterResult } from '../core/types';
+  SIST_GRADE_POINTS,
+  SIST_ORDERED_GRADES,
+  isSistPassingGrade,
+  normalizeToSistGrade,
+  type SistGradeLetter,
+} from '../core/sistGpaEngine';
+import type { NavSection, SemesterResult } from '../core/types';
+
+interface OverviewCalculatorCourse {
+  id: string;
+  name: string;
+  grade: SistGradeLetter;
+  credits: number;
+}
+
+interface OverviewCalculatorSemester {
+  id: string;
+  semester: number;
+  inputMode: 'courses' | 'sgpa';
+  sgpa: number;
+  credits: number;
+  courses: OverviewCalculatorCourse[];
+}
+
+interface OverviewSemesterCalcBreakdown {
+  id: string;
+  semester: number;
+  inputMode: 'courses' | 'sgpa';
+  sgpa: number;
+  credits: number;
+  gradePoints: number;
+  cumulativeCgpa: number;
+  cumulativeCredits: number;
+  courseCount: number;
+  hasArrear: boolean;
+}
+
+interface OverviewCgpaCalculationResult {
+  overallCgpa: number;
+  totalCredits: number;
+  totalGradePoints: number;
+  equivalentPercent: number;
+  classification:
+    | 'First Class with Exemplary'
+    | 'First Class with Distinction'
+    | 'First Class'
+    | 'Second Class'
+    | 'Incomplete';
+  hasArrears: boolean;
+  bestSemester: OverviewSemesterCalcBreakdown | null;
+  semesters: OverviewSemesterCalcBreakdown[];
+}
+
+interface TargetCgpaGradeMixItem {
+  grade: SistGradeLetter;
+  points: number;
+  count: number;
+}
+
+interface TargetCgpaMilestone {
+  step: number;
+  label: string;
+  projectedCgpa: number;
+  cumulativeCredits: number;
+}
+
+interface TargetCgpaSimulationResult {
+  targetCgpa: number;
+  currentCgpa: number;
+  completedCredits: number;
+  remainingSemesters: number;
+  creditsPerSemester: number;
+  totalFutureCredits: number;
+  requiredAverageSgpa: number;
+  maxPossibleCgpa: number;
+  minPassingCgpa: number;
+  status: 'already-met' | 'achievable' | 'challenging' | 'unreachable';
+  headline: string;
+  detail: string;
+  coursesPerSemesterEstimate: number;
+  recommendedGradeMix: TargetCgpaGradeMixItem[];
+  recommendedMixSgpa: number;
+  milestones: TargetCgpaMilestone[];
+}
 
 interface OverviewCgpaCalculatorProps {
   erpSemesters: SemesterResult[];
@@ -26,9 +100,281 @@ interface OverviewCgpaCalculatorProps {
   onNavigate: (section: NavSection) => void;
 }
 
-const STORAGE_KEY = 'usp_overview_cgpa_calc_v1';
+const STORAGE_KEY = 'usp_overview_cgpa_calc_v2';
 
-const VALID_GRADES = new Set<string>(ORDERED_GRADES);
+const VALID_GRADES = new Set<string>(SIST_ORDERED_GRADES);
+const PASSING_GRADES_ASC: SistGradeLetter[] = ['C', 'B+', 'B++', 'A+', 'A++'];
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
+  return Math.min(max, Math.max(min, value));
+}
+
+function seedCalculatorFromSemesters(semesters: SemesterResult[]): OverviewCalculatorSemester[] {
+  return [...semesters]
+    .sort((a, b) => a.semester - b.semester)
+    .map((sem) => {
+      const hasCourses = sem.courses.length > 0;
+      return {
+        id: `sem-${sem.semester}`,
+        semester: sem.semester,
+        inputMode: hasCourses ? 'courses' : 'sgpa',
+        sgpa: round2(sem.sgpa),
+        credits: Math.max(0, sem.credits),
+        courses: sem.courses.map((c, idx) => ({
+          id: `sem-${sem.semester}-c-${idx + 1}`,
+          name: c.courseName || c.courseCode,
+          grade: normalizeToSistGrade(c.grade),
+          credits: c.credits,
+        })),
+      };
+    });
+}
+
+function createDefaultCalculatorSemesters(): OverviewCalculatorSemester[] {
+  return [
+    {
+      id: 'sem-1',
+      semester: 1,
+      inputMode: 'courses',
+      sgpa: 9.0,
+      credits: 16,
+      courses: [
+        { id: 'sem-1-c-1', name: 'Subject 1', grade: 'A++', credits: 4 },
+        { id: 'sem-1-c-2', name: 'Subject 2', grade: 'A+', credits: 4 },
+        { id: 'sem-1-c-3', name: 'Subject 3', grade: 'A+', credits: 4 },
+        { id: 'sem-1-c-4', name: 'Subject 4', grade: 'B++', credits: 4 },
+      ],
+    },
+    {
+      id: 'sem-2',
+      semester: 2,
+      inputMode: 'courses',
+      sgpa: 9.0,
+      credits: 16,
+      courses: [
+        { id: 'sem-2-c-1', name: 'Subject 1', grade: 'A+', credits: 4 },
+        { id: 'sem-2-c-2', name: 'Subject 2', grade: 'A+', credits: 4 },
+        { id: 'sem-2-c-3', name: 'Subject 3', grade: 'B++', credits: 4 },
+        { id: 'sem-2-c-4', name: 'Subject 4', grade: 'A++', credits: 4 },
+      ],
+    },
+  ];
+}
+
+function computeOverviewSemesterCgpa(
+  semesters: OverviewCalculatorSemester[]
+): OverviewCgpaCalculationResult {
+  const ordered = [...semesters].sort((a, b) => a.semester - b.semester);
+  const breakdowns: OverviewSemesterCalcBreakdown[] = [];
+  let runningWeighted = 0;
+  let runningCredits = 0;
+  let anyArrear = false;
+  let bestSemester: OverviewSemesterCalcBreakdown | null = null;
+
+  for (const sem of ordered) {
+    let semCredits = 0;
+    let semWeighted = 0;
+    let semSgpa = 0;
+    let semHasArrear = false;
+    let courseCount = 0;
+
+    if (sem.inputMode === 'courses') {
+      for (const course of sem.courses) {
+        const cr = clamp(Number(course.credits) || 0, 0, 20);
+        if (cr <= 0) continue;
+        courseCount += 1;
+        if (!isSistPassingGrade(course.grade)) {
+          semHasArrear = true;
+          continue;
+        }
+        const gp = SIST_GRADE_POINTS[course.grade] ?? 0;
+        semCredits += cr;
+        semWeighted += cr * gp;
+      }
+      semSgpa = semCredits > 0 ? round2(semWeighted / semCredits) : 0;
+    } else {
+      semCredits = clamp(Number(sem.credits) || 0, 0, 60);
+      semSgpa = clamp(Number(sem.sgpa) || 0, 0, 10);
+      semWeighted = semCredits * semSgpa;
+      semHasArrear = semCredits > 0 && semSgpa === 0;
+    }
+
+    if (semHasArrear) anyArrear = true;
+    runningCredits += semCredits;
+    runningWeighted += semWeighted;
+    const cumulativeCgpa = runningCredits > 0 ? round2(runningWeighted / runningCredits) : 0;
+
+    const item: OverviewSemesterCalcBreakdown = {
+      id: sem.id,
+      semester: sem.semester,
+      inputMode: sem.inputMode,
+      sgpa: round2(semSgpa),
+      credits: Math.round(semCredits * 10) / 10,
+      gradePoints: round2(semWeighted),
+      cumulativeCgpa,
+      cumulativeCredits: Math.round(runningCredits * 10) / 10,
+      courseCount,
+      hasArrear: semHasArrear,
+    };
+
+    breakdowns.push(item);
+    if (item.credits > 0 && (!bestSemester || item.sgpa > bestSemester.sgpa)) {
+      bestSemester = item;
+    }
+  }
+
+  const overallCgpa = runningCredits > 0 ? round2(runningWeighted / runningCredits) : 0;
+  const equivalentPercent = round2(overallCgpa * 10);
+
+  let classification: OverviewCgpaCalculationResult['classification'] = 'Incomplete';
+  if (runningCredits > 0) {
+    if (!anyArrear && overallCgpa >= 9.0) {
+      classification = 'First Class with Exemplary';
+    } else if (!anyArrear && overallCgpa >= 7.5) {
+      classification = 'First Class with Distinction';
+    } else if (overallCgpa >= 6.0) {
+      classification = 'First Class';
+    } else {
+      classification = 'Second Class';
+    }
+  }
+
+  return {
+    overallCgpa,
+    totalCredits: Math.round(runningCredits * 10) / 10,
+    totalGradePoints: round2(runningWeighted),
+    equivalentPercent,
+    classification,
+    hasArrears: anyArrear,
+    bestSemester,
+    semesters: breakdowns,
+  };
+}
+
+function simulateTargetCgpaPlan(
+  currentCgpa: number,
+  completedCredits: number,
+  targetCgpa: number,
+  remainingSemesters: number,
+  creditsPerSemester = 20,
+  startingSemesterNumber = 1
+): TargetCgpaSimulationResult {
+  const safeCurrent = clamp(Number(currentCgpa) || 0, 0, 10);
+  const safeCompleted = Math.max(0, Number(completedCredits) || 0);
+  const safeTarget = clamp(Number(targetCgpa) || 0, 0, 10);
+  const safeSemesters = Math.min(8, Math.max(1, Math.round(Number(remainingSemesters) || 1)));
+  const safeCreditsPerSem = Math.min(40, Math.max(4, Math.round(Number(creditsPerSemester) || 20)));
+  const totalFutureCredits = safeSemesters * safeCreditsPerSem;
+  const totalCredits = safeCompleted + totalFutureCredits;
+
+  const maxPossibleCgpa = round2(
+    (safeCurrent * safeCompleted + 10 * totalFutureCredits) / totalCredits
+  );
+  const minPassingCgpa = round2(
+    (safeCurrent * safeCompleted + 6 * totalFutureCredits) / totalCredits
+  );
+
+  const rawRequired =
+    (safeTarget * totalCredits - safeCurrent * safeCompleted) / totalFutureCredits;
+  const requiredAverageSgpa = round2(Math.max(0, rawRequired));
+
+  let status: TargetCgpaSimulationResult['status'];
+  let headline: string;
+  let detail: string;
+
+  if (rawRequired <= 6.0 && safeCompleted > 0 && minPassingCgpa >= safeTarget) {
+    status = 'already-met';
+    headline = `Target ${safeTarget.toFixed(2)} CGPA is comfortably secured`;
+    detail = `Even with minimum passing C grades (6.00 SGPA), you finish at ${minPassingCgpa.toFixed(2)} CGPA across ${safeSemesters} remaining ${safeSemesters === 1 ? 'semester' : 'semesters'}.`;
+  } else if (rawRequired > 10) {
+    status = 'unreachable';
+    headline = `Needs ${rawRequired.toFixed(2)} SGPA — exceeds 10.00 ceiling`;
+    detail = `Scoring all A++ grades (10.00 SGPA) across ${safeSemesters} remaining ${safeSemesters === 1 ? 'semester' : 'semesters'} (${totalFutureCredits} cr) reaches a maximum of ${maxPossibleCgpa.toFixed(2)} CGPA.`;
+  } else if (requiredAverageSgpa >= 9.25) {
+    status = 'challenging';
+    headline = `Need ${requiredAverageSgpa.toFixed(2)} avg SGPA across ${safeSemesters} ${safeSemesters === 1 ? 'semester' : 'semesters'}`;
+    detail = `Requires mostly A++ and A+ grades over the next ${totalFutureCredits} credits to reach ${safeTarget.toFixed(2)} CGPA.`;
+  } else {
+    status = 'achievable';
+    headline = `Need ${requiredAverageSgpa.toFixed(2)} avg SGPA across ${safeSemesters} ${safeSemesters === 1 ? 'semester' : 'semesters'}`;
+    detail = `Maintain an average of ${requiredAverageSgpa.toFixed(2)} SGPA over the next ${totalFutureCredits} credits to hit ${safeTarget.toFixed(2)} CGPA.`;
+  }
+
+  const coursesPerSemesterEstimate = Math.min(8, Math.max(3, Math.round(safeCreditsPerSem / 4)));
+  const goalSgpa = Math.min(10, Math.max(6, requiredAverageSgpa));
+  const gradeIndices = Array.from({ length: coursesPerSemesterEstimate }, () => 0);
+  const targetPointsSum = Math.ceil(goalSgpa * coursesPerSemesterEstimate - 1e-9);
+  let currentPointsSum = coursesPerSemesterEstimate * SIST_GRADE_POINTS[PASSING_GRADES_ASC[0]];
+
+  while (currentPointsSum < targetPointsSum) {
+    let lowestIdx = -1;
+    let lowestVal = Infinity;
+    for (let i = 0; i < gradeIndices.length; i += 1) {
+      if (gradeIndices[i] < PASSING_GRADES_ASC.length - 1 && gradeIndices[i] < lowestVal) {
+        lowestVal = gradeIndices[i];
+        lowestIdx = i;
+      }
+    }
+    if (lowestIdx === -1) break;
+    gradeIndices[lowestIdx] += 1;
+    currentPointsSum += 1;
+  }
+
+  const mixCounts = new Map<SistGradeLetter, number>();
+  for (const idx of gradeIndices) {
+    const g = PASSING_GRADES_ASC[idx];
+    mixCounts.set(g, (mixCounts.get(g) ?? 0) + 1);
+  }
+
+  const recommendedGradeMix: TargetCgpaGradeMixItem[] = SIST_ORDERED_GRADES.filter(
+    (g) => (mixCounts.get(g) ?? 0) > 0
+  ).map((grade) => ({
+    grade,
+    points: SIST_GRADE_POINTS[grade],
+    count: mixCounts.get(grade) ?? 0,
+  }));
+
+  const recommendedMixSgpa = round2(currentPointsSum / coursesPerSemesterEstimate);
+
+  const paceSgpa = Math.min(10, Math.max(6, requiredAverageSgpa));
+  const milestones: TargetCgpaMilestone[] = [];
+  let runWeighted = safeCurrent * safeCompleted;
+  let runCredits = safeCompleted;
+  for (let i = 1; i <= safeSemesters; i += 1) {
+    runWeighted += paceSgpa * safeCreditsPerSem;
+    runCredits += safeCreditsPerSem;
+    milestones.push({
+      step: i,
+      label: `Sem ${startingSemesterNumber + i - 1}`,
+      projectedCgpa: round2(runWeighted / runCredits),
+      cumulativeCredits: runCredits,
+    });
+  }
+
+  return {
+    targetCgpa: round2(safeTarget),
+    currentCgpa: round2(safeCurrent),
+    completedCredits: Math.round(safeCompleted * 10) / 10,
+    remainingSemesters: safeSemesters,
+    creditsPerSemester: safeCreditsPerSem,
+    totalFutureCredits,
+    requiredAverageSgpa,
+    maxPossibleCgpa,
+    minPassingCgpa,
+    status,
+    headline,
+    detail,
+    coursesPerSemesterEstimate,
+    recommendedGradeMix,
+    recommendedMixSgpa,
+    milestones,
+  };
+}
 
 function readSavedSemesters(): OverviewCalculatorSemester[] | null {
   try {
@@ -57,9 +403,9 @@ function readSavedSemesters(): OverviewCalculatorSemester[] | null {
               name: typeof c.name === 'string' ? c.name.slice(0, 80) : `Subject ${idx + 1}`,
               grade: (typeof c.grade === 'string' && VALID_GRADES.has(c.grade)
                 ? c.grade
-                : 'A+') as GradeLetter,
+                : normalizeToSistGrade(typeof c.grade === 'string' ? c.grade : 'A+')) as SistGradeLetter,
               credits: Number.isFinite(Number(c.credits))
-                ? Math.min(20, Math.max(0.5, Number(c.credits)))
+                ? Math.min(20, Math.max(0, Number(c.credits)))
                 : 3,
             }))
         : [];
@@ -94,14 +440,16 @@ function clearSavedSemesters(): void {
   }
 }
 
-const GRADE_TEXT_TONE: Record<GradeLetter, string> = {
-  O: 'text-emerald-700 dark:text-emerald-400',
+const GRADE_TEXT_TONE: Record<SistGradeLetter, string> = {
+  'A++': 'text-emerald-700 dark:text-emerald-400',
   'A+': 'text-blue-700 dark:text-blue-400',
-  A: 'text-sky-700 dark:text-sky-400',
+  'B++': 'text-sky-700 dark:text-sky-400',
   'B+': 'text-teal-700 dark:text-teal-400',
-  B: 'text-amber-700 dark:text-amber-400',
-  C: 'text-orange-700 dark:text-orange-400',
+  C: 'text-amber-700 dark:text-amber-400',
   RA: 'text-red-700 dark:text-red-400',
+  AAA: 'text-red-700 dark:text-red-400',
+  W: 'text-slate-600 dark:text-slate-400',
+  ABS: 'text-red-700 dark:text-red-400',
 };
 
 export function OverviewCgpaCalculator({
@@ -204,8 +552,8 @@ export function OverviewCgpaCalculator({
       courses: [
         { id: `${id}-c1`, name: 'Subject 1', grade: 'A+', credits: 4 },
         { id: `${id}-c2`, name: 'Subject 2', grade: 'A+', credits: 4 },
-        { id: `${id}-c3`, name: 'Subject 3', grade: 'A', credits: 4 },
-        { id: `${id}-c4`, name: 'Subject 4', grade: 'O', credits: 4 },
+        { id: `${id}-c3`, name: 'Subject 3', grade: 'B++', credits: 4 },
+        { id: `${id}-c4`, name: 'Subject 4', grade: 'A++', credits: 4 },
       ],
     };
     commitSemesters((prev) => [...prev, newSem]);
@@ -238,10 +586,10 @@ export function OverviewCgpaCalculator({
           sem.courses.length > 0
             ? sem.courses
             : [
-                { id: `${sem.id}-c1`, name: 'Subject 1', grade: 'A+' as GradeLetter, credits: 4 },
-                { id: `${sem.id}-c2`, name: 'Subject 2', grade: 'A+' as GradeLetter, credits: 4 },
-                { id: `${sem.id}-c3`, name: 'Subject 3', grade: 'A' as GradeLetter, credits: 4 },
-                { id: `${sem.id}-c4`, name: 'Subject 4', grade: 'O' as GradeLetter, credits: 4 },
+                { id: `${sem.id}-c1`, name: 'Subject 1', grade: 'A+' as SistGradeLetter, credits: 4 },
+                { id: `${sem.id}-c2`, name: 'Subject 2', grade: 'A+' as SistGradeLetter, credits: 4 },
+                { id: `${sem.id}-c3`, name: 'Subject 3', grade: 'B++' as SistGradeLetter, credits: 4 },
+                { id: `${sem.id}-c4`, name: 'Subject 4', grade: 'A++' as SistGradeLetter, credits: 4 },
               ];
         return { ...sem, inputMode: 'courses', courses };
       })
@@ -338,9 +686,9 @@ export function OverviewCgpaCalculator({
         sgpa: 9.0,
         credits: 12,
         courses: [
-          { id: 'fresh-1', name: 'Subject 1', grade: 'O', credits: 4 },
+          { id: 'fresh-1', name: 'Subject 1', grade: 'A++', credits: 4 },
           { id: 'fresh-2', name: 'Subject 2', grade: 'A+', credits: 4 },
-          { id: 'fresh-3', name: 'Subject 3', grade: 'A', credits: 4 },
+          { id: 'fresh-3', name: 'Subject 3', grade: 'B++', credits: 4 },
         ],
       },
     ];
@@ -359,7 +707,7 @@ export function OverviewCgpaCalculator({
     <section
       id="overview-cgpa-calculator"
       aria-label="Semester-wise CGPA calculator"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden"
+      className="w-full min-w-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden"
     >
       {/* Header */}
       <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
@@ -654,29 +1002,33 @@ export function OverviewCgpaCalculator({
               </div>
 
               {activeSemester.inputMode === 'courses' ? (
-                <div className="flex-1 flex flex-col min-w-0">
-                  <div className="overflow-x-auto max-w-full">
+                <div className="flex-1 flex flex-col min-w-0 w-full">
+                  <div className="overflow-x-auto w-full max-w-full">
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
-                          <th className="py-2.5 pl-5 pr-3">Subject</th>
-                          <th className="py-2.5 px-3 w-36">Grade</th>
-                          <th className="py-2.5 px-3 w-28 text-right">Credits</th>
-                          <th className="py-2.5 px-3 w-24 text-right">Points</th>
-                          <th className="py-2.5 pl-2 pr-5 w-12 text-right">
+                          <th className="py-2.5 pl-4 sm:pl-5 pr-2">Subject</th>
+                          <th className="py-2.5 px-2 sm:px-3 w-32 sm:w-36">Grade</th>
+                          <th className="py-2.5 px-2 sm:px-3 w-20 sm:w-28 text-right">Credits</th>
+                          <th className="py-2.5 px-2 sm:px-3 w-20 sm:w-24 text-right">Points</th>
+                          <th className="py-2.5 pl-1 pr-4 sm:pr-5 w-10 sm:w-12 text-right">
                             <span className="sr-only">Delete</span>
                           </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                         {activeSemester.courses.map((course, idx) => {
-                          const points = (GRADE_POINTS[course.grade] ?? 0) * (Number(course.credits) || 0);
+                          const isExcluded =
+                            !isSistPassingGrade(course.grade) || (Number(course.credits) || 0) <= 0;
+                          const points = isExcluded
+                            ? 0
+                            : (SIST_GRADE_POINTS[course.grade] ?? 0) * (Number(course.credits) || 0);
                           return (
                             <tr
                               key={course.id}
                               className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
                             >
-                              <td className="py-2 pl-5 pr-3">
+                              <td className="py-2 pl-4 sm:pl-5 pr-2">
                                 <input
                                   type="text"
                                   aria-label={`Semester ${activeSemester.semester} subject ${idx + 1} name`}
@@ -687,32 +1039,32 @@ export function OverviewCgpaCalculator({
                                     })
                                   }
                                   placeholder={`Subject ${idx + 1}`}
-                                  className="w-full min-w-[140px] rounded-md border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-500 dark:focus:border-blue-500 bg-transparent focus:bg-white dark:focus:bg-slate-950 px-2 py-1 text-sm text-slate-900 dark:text-slate-100 focus:outline-none"
+                                  className="w-full min-w-[96px] sm:min-w-[140px] rounded-md border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-500 dark:focus:border-blue-500 bg-transparent focus:bg-white dark:focus:bg-slate-950 px-2 py-1 text-sm text-slate-900 dark:text-slate-100 focus:outline-none"
                                 />
                               </td>
-                              <td className="py-2 px-3">
+                              <td className="py-2 px-2 sm:px-3">
                                 <select
                                   aria-label={`${course.name || `Subject ${idx + 1}`} grade`}
                                   value={course.grade}
                                   onChange={(e) =>
                                     handleUpdateCourse(activeSemester.id, course.id, {
-                                      grade: e.target.value as GradeLetter,
+                                      grade: e.target.value as SistGradeLetter,
                                     })
                                   }
-                                  className={`w-full rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 font-mono text-xs font-semibold cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-600/30 ${GRADE_TEXT_TONE[course.grade]}`}
+                                  className={`w-full min-w-[96px] sm:min-w-[116px] rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 font-mono text-xs font-semibold cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-600/30 ${GRADE_TEXT_TONE[course.grade]}`}
                                 >
-                                  {ORDERED_GRADES.map((g) => (
+                                  {SIST_ORDERED_GRADES.map((g) => (
                                     <option key={g} value={g} className="text-slate-900 dark:text-slate-100">
-                                      {g} ({GRADE_POINTS[g]} pts)
+                                      {g} ({SIST_GRADE_POINTS[g]} pts)
                                     </option>
                                   ))}
                                 </select>
                               </td>
-                              <td className="py-2 px-3 text-right">
+                              <td className="py-2 px-2 sm:px-3 text-right">
                                 <input
                                   type="number"
                                   aria-label={`${course.name || `Subject ${idx + 1}`} credits`}
-                                  min={0.5}
+                                  min={0}
                                   max={12}
                                   step={0.5}
                                   value={course.credits}
@@ -722,13 +1074,13 @@ export function OverviewCgpaCalculator({
                                       credits: Number.isFinite(num) ? Math.min(20, Math.max(0, num)) : 0,
                                     });
                                   }}
-                                  className="w-20 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 text-right font-mono text-xs tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                                  className="w-16 sm:w-20 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 text-right font-mono text-xs tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                                 />
                               </td>
-                              <td className="py-2 px-3 text-right font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400">
-                                {points.toFixed(1)}
+                              <td className="py-2 px-2 sm:px-3 text-right font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400">
+                                {isExcluded ? 'Excl.' : points.toFixed(1)}
                               </td>
-                              <td className="py-2 pl-2 pr-5 text-right">
+                              <td className="py-2 pl-1 pr-4 sm:pr-5 text-right">
                                 <button
                                   type="button"
                                   onClick={() => handleRemoveCourse(activeSemester.id, course.id)}
@@ -957,7 +1309,7 @@ export function OverviewCgpaCalculator({
 
           {/* Quiet Grade Scale Reference */}
           <p className="pt-3 border-t border-slate-200 dark:border-slate-800 font-mono text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-            Scale: O 10 · A+ 9 · A 8 · B+ 7 · B 6 · C 5 · RA 0
+            Scale: A++ 10 · A+ 9 · B++ 8 · B+ 7 · C 6 · RA / AAA / W / ABS = 0 (excluded)
           </p>
         </div>
       </div>
